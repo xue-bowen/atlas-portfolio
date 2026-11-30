@@ -2,17 +2,21 @@
 
 ## Current stable checkpoint
 
-Latest stable feature checkpoint before this development iteration:
+Latest stable feature checkpoint before this documentation revision:
 
-`d47b54c feat: add Cloudflare Yahoo daily chart bridge`
+`0362cca Update README.md`
 
-Repository: `git@github.com:xue-bowen/atlas-portfolio.git` (private)
+This 2026-11-30 revision is documentation-only. It records that the GitHub
+repository is public and that the public Pages site is live at
+https://xue-bowen.github.io/atlas-portfolio/. In-app Yahoo QA is still pending.
+
+Repository: https://github.com/xue-bowen/atlas-portfolio (public)
 
 Windows local path:
 
 `C:\Users\28301\atlas-portfolio`
 
-Last updated: 2026-11-24
+Last updated: 2026-11-30
 
 The working tree was clean after the latest commit. Personal ledger data is
 browser-local and is never committed to GitHub.
@@ -839,9 +843,12 @@ The remaining public-release workstreams are:
    must sign in for the authenticated trial. Local production-root and Pages
    paths have passed anonymous live-price and backup checks.
 2. Confirm the intended friend/public access audience and finish public-release
-   checks. Repeat anonymous checks after further functional changes. Source
-   opening is a separate decision; GitHub stays private for the trial.
-3. Keep the complete-market-data condition for public access. The verified
+   checks. Repeat anonymous checks after further functional changes. The
+   GitHub repository is public at https://github.com/xue-bowen/atlas-portfolio.
+   The public Pages site is live at
+   https://xue-bowen.github.io/atlas-portfolio/.
+3. Keep the complete-market-data condition for confidence in the hosted
+   Yahoo path; in-app QA is still pending. The verified
    scope covers ordinary US holdings, dated FX, manual forward/reverse splits,
    and IVV/QQQ adjusted comparisons. Other corporate actions remain explicit
    limits, rather than being silently treated as splits or fabricated prices.
@@ -974,8 +981,10 @@ was deployed successfully on 2026-11-23. The isolated release packet contains
 compiled static assets and its manifest only, never local ledgers or backups.
 The hosted sign-in gate was confirmed; an authenticated hosted-app check needs
 the owner's sign-in. [Deployment details](DEPLOYMENT.md) record Site identity
-and the exact saved version. The repository remains private. Complete market
-data is still required before public audience access or source opening.
+and the exact saved version. As of 2026-11-30 the GitHub repository is public;
+that later confirmation supersedes the private-source status in this 2026-11-23
+note. The public GitHub Pages site was subsequently published on 2026-11-30;
+in-app Yahoo QA is still pending.
 Extra providers beyond the current Yahoo/Eastmoney path, manual quote entry,
 expanded provenance UI, SPX Delta, advanced attribution, and more benchmarks
 are deferred until after the first public release. Existing market metadata
@@ -983,39 +992,38 @@ remains intact.
 
 ## Next task
 
-The 2026-11-24 owner handoff supplies
-`https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`.
-GrokBot reports full daily IVV HTTP 200 and correct CORS for Pages/Sites, and
-the owner reports the repository variable is set. This supersedes the previous
-pending-account status. No account credentials are stored in this repository.
+On 2026-11-30 the owner confirmed that making the GitHub repository public was
+intentional, and later the same day cleared the hold on publishing the public
+Pages site. The repository is https://github.com/xue-bowen/atlas-portfolio.
+The live Pages site is https://xue-bowen.github.io/atlas-portfolio/.
 
-This session independently passed all 196 tests, lint, normal and Pages builds,
-and a production dependency audit with zero reported vulnerabilities. Both
-builds also passed with the supplied bridge URL. The exact configured Sites
-packet was pushed as source `c27fa4ed2b42c1c3d052ac4228359b8fc741ae74` and deployed
-successfully as `appgdep_6b047681ce2c819180628149e785a16c`, saved version
+The 2026-11-24 Sites handoff still applies. The private trial was rebuilt with
+`VITE_YAHOO_BRIDGE_URL` set to
+`https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`,
+as recorded in `e4d93c0`. The repository Actions variable remains set to that
+URL. The exact configured Sites packet was source
+`c27fa4ed2b42c1c3d052ac4228359b8fc741ae74`, deployment
+`appgdep_6b047681ce2c819180628149e785a16c`, and saved version
 `appgprj_6b0411e40de8819185b0bd635313039c~appgver_048bfdc19dcc8191a130d17a34c61281`.
-The packet contains only its hosting manifest and four frontend assets;
-no ledger, example backup, credentials, or source history is published there.
-The Site remains owner-only. Pages has not been dispatched and source remains
-private. Direct Worker connections from this host timed out before HTTP, and
-browser control timed out, so hosted Yahoo behavior is not independently
-verified. See [current deployment notes](DEPLOYMENT.md).
+The Site remains owner-only.
 
-Next, verify the newly deployed private Sites version from a working browser
-and network with anonymous records: Yahoo holdings and adjusted IVV/QQQ
-sources, complete current/historical FX and quotes, fallback, desktop/mobile,
-and export/restore/reload. Keep unavailable checks explicit. Clear this actual
-page gate before changing public access. GrokBot's endpoint check is separate
-from an authenticated end-to-end check of this frontend build.
+In-app Yahoo QA on that hosted trial is still pending and remains the product
+gate. Using anonymous records, confirm Yahoo source labels, holdings and
+adjusted IVV/QQQ quotes, current and historical FX, Eastmoney fallback,
+desktop and mobile layouts, and export/restore/reload. Keep unavailable
+checks explicit. A Worker endpoint check is not a substitute for this
+authenticated frontend verification. See [current deployment notes](DEPLOYMENT.md).
+
+On 2026-11-30 GitHub Pages was enabled with GitHub Actions as the source, and
+the manual workflow succeeded on `main` at `0362cca` (run
+https://github.com/xue-bowen/atlas-portfolio/actions/runs/46389326557),
+with `VITE_YAHOO_BRIDGE_URL` set to the deployed Worker URL.
+`https://xue-bowen.github.io/atlas-portfolio/` returns the Atlas application.
+Later updates still require a manual dispatch; pushes do not deploy.
 
 Use the deployed private trial with the owner's sign-in, collect feedback,
-and resolve only concrete trial issues before opening access to friends.
-Keep the current audience until the requested live release checks pass.
-Keep the market CSV browser control deferred and Yahoo optional for the
-verified static path. Re-run release checks after functional changes and keep
-source publication separate from trial sharing.
-The Worker is deployed and its actual URL is now in the private Sites build;
-the remaining step is live application verification, not account registration.
+and resolve only concrete trial issues before opening the hosted audience
+further. Keep the market CSV browser control deferred and Yahoo optional for
+the verified static path. Re-run release checks after functional changes.
 A focused manual ledger review and local JSON backup remain required before
 substantial real history.

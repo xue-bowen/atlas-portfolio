@@ -10,8 +10,9 @@ The private trial is served through Sites at
 `https://atlas-portfolio.schneider200con.chatgpt.site`. Sites requires platform
 sign-in for this owner-only deployment; this does not add cloud ledger storage
 to Atlas. The host receives page/asset requests and ordinary network metadata,
-while portfolio data remains in that browser's storage. GitHub source remains
-private. Moving from a local origin to this host starts a separate ledger;
+while portfolio data remains in that browser's storage. The GitHub repository is
+public at https://github.com/xue-bowen/atlas-portfolio; personal ledger data is
+not stored in the repository. Moving from a local origin to this host starts a separate ledger;
 transfer a backup yourself only when you intend to use that origin.
 
 Each browser origin has separate storage. A locally run version and a future
@@ -60,6 +61,6 @@ under their own terms. This is unofficial third-party market data; review
 The MIT source license does not grant rights to third-party data. See
 [Yahoo setup](YAHOO_FINANCE.md) for hosting and current connectivity limits.
 
-The repository and its issue tracker are public only when the owner publishes
-them. Do not put personal investment data, backups, account identifiers, or
+The GitHub repository is public at https://github.com/xue-bowen/atlas-portfolio.
+Do not put personal investment data, backups, account identifiers, or
 access tokens into issues, screenshots, commits, or pull requests.
