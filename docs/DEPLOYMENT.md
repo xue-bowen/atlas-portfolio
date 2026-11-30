@@ -8,7 +8,8 @@ Sign in with the owner's ChatGPT account. Visitors without access see the
 platform sign-in gate; sharing has not been opened to friends or the public.
 The GitHub repository is public at
 https://github.com/xue-bowen/atlas-portfolio.
-Public source is not the same as a live GitHub Pages site.
+The public GitHub Pages site is live at
+https://xue-bowen.github.io/atlas-portfolio/.
 
 Site identity is recorded in `.openai/hosting.json`. The first deployment used
 Sites source commit `b4999d62d0942a821550e224add37e5cd697a9a0` and saved version
@@ -57,32 +58,32 @@ checkout. Preserve the Site ID and owner-only audience on subsequent updates.
 
 ## Public release and Pages
 
-**Release hold (updated 2026-11-30):** the GitHub repository is public at
-https://github.com/xue-bowen/atlas-portfolio. Public source is not the same
-as a live GitHub Pages site. The owner still requires complete market data,
-plus an explicit clearance, before the public Pages site is published, and
-approved technically usable free Google/Yahoo sources for non-commercial
-prototype development. The Yahoo adapter, local bridge, and optional
-Cloudflare Worker are implemented. Yahoo has returned 403 or timed out on
-this network; availability may change with IP, request identity, and
-upstream decisions. Eastmoney ordinary closes and automatic adjusted IVV/QQQ
-comparisons now work in the tested production-browser sample without a
-backend. The representative holdings and export/restore checks also pass on
-the Pages production path; see [repeatable release check](RELEASE_CHECK.md).
-A Yahoo bridge is therefore optional for that static path; if used, it still
-needs separate hosting and `VITE_YAHOO_BRIDGE_URL` at build time. See
-[source setup](YAHOO_FINANCE.md). Manual share splits are now supported and
+**Public Pages (updated 2026-11-30):** the GitHub repository is public at
+https://github.com/xue-bowen/atlas-portfolio. The same day, the owner cleared
+the previous publication hold and authorized the first public Pages site.
+GitHub Pages is enabled with GitHub Actions as the source. The manual
+workflow "Deploy Atlas Portfolio to GitHub Pages" succeeded on `main` at
+commit `0362cca` (run
+https://github.com/xue-bowen/atlas-portfolio/actions/runs/46389326557),
+with `VITE_YAHOO_BRIDGE_URL` set to
+`https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`.
+The live site is https://xue-bowen.github.io/atlas-portfolio/. Pushes still
+do not deploy; later updates still require a manual dispatch. The Yahoo
+adapter, local bridge, and optional Cloudflare Worker are implemented.
+Yahoo has returned 403 or timed out on this network; availability may
+change with IP, request identity, and upstream decisions. Eastmoney
+ordinary closes and automatic adjusted IVV/QQQ comparisons now work in the
+tested production-browser sample without a backend. The representative
+holdings and export/restore checks also pass on the Pages production path;
+see [repeatable release check](RELEASE_CHECK.md). In-app Yahoo QA on the
+hosted sites is still pending. Manual share splits are now supported and
 verified across actual historical prices; other corporate actions remain
-explicit limits. As of 2026-11-30, GitHub Pages is not enabled for this
-repository, the manual workflow has not been dispatched, and
-`https://xue-bowen.github.io/atlas-portfolio/` returns 404. The CSV browser
-control remains deferred.
+explicit limits. The CSV browser control remains deferred.
 
 The website build is static. No ledger or backup file is part of the build:
 the browser starts with anonymous demo data until a user creates a local
-personal ledger. The published project URL will be
-`https://xue-bowen.github.io/atlas-portfolio/` if GitHub Pages is configured
-for this repository under the current owner.
+personal ledger. The published project URL is
+`https://xue-bowen.github.io/atlas-portfolio/`.
 
 The default `xue-bowen.github.io` host shares a browser storage origin across
 all project paths under that host. Check whether other Pages projects on that
@@ -93,7 +94,7 @@ The workflow in `.github/workflows/pages.yml` uses **manual dispatch only**.
 Pushing code cannot deploy it. It builds `web` with the `/atlas-portfolio/`
 base path, runs tests and lint, then uploads `web/dist` to GitHub Pages.
 
-Before the first public deployment:
+The first public deployment used these steps, which remain the checklist for later updates:
 
 1. Clear the market-data gate: verify complete current/historical holdings and
    FX coverage, and dividend/split-adjusted IVV/QQQ comparisons with anonymous
@@ -101,13 +102,12 @@ Before the first public deployment:
    Confirm repository contents, Git history, MIT license, dependency audit,
    and third-party terms are acceptable for public release. Recheck the current
    terms at release time. The source-code MIT license does not license data.
-2. The repository is already public. GitHub Pages sites are themselves
-   public. Enabling Pages and dispatching the workflow still require an
-   explicit owner decision; do not treat public source as authorization
-   to publish the site.
-3. In repository **Settings → Pages**, select **GitHub Actions** as the source.
+2. The repository is already public, and GitHub Pages is already enabled
+   with GitHub Actions as the source. The first public site was published
+   after an explicit owner decision on 2026-11-30.
+3. In repository **Settings → Pages**, the source remains **GitHub Actions**.
 4. In **Actions → Deploy Atlas Portfolio to GitHub Pages**, run the workflow
-   from `main`. Confirm the deployment URL reported by the job.
+   from `main` for each later update. Confirm the deployment URL reported by the job.
 5. Open the site in a clean desktop browser and a clean phone-sized browser,
    enter only anonymous records, test backup/restore, refresh, and check the
    console and layout. Use [the release fixture and reconciliation rules](RELEASE_CHECK.md).
@@ -151,8 +151,9 @@ After Wrangler reports the actual workers.dev URL:
 1. Set GitHub repository **Settings → Secrets and variables → Actions →
    Variables** `VITE_YAHOO_BRIDGE_URL` to its full
    `https://<name>.<account>.workers.dev/api/yahoo-chart` URL.
-2. Manually dispatch the existing Pages workflow on `main` when the public
-   release hold is cleared. Pushes still do not deploy. For the private Sites
+2. Manually dispatch the existing Pages workflow on `main` to publish a new
+   build. Pushes still do not deploy. The first public deployment was
+   dispatched on 2026-11-30. For the private Sites
    trial, supply the same variable to its separate static build and deploy
    through the existing private Sites process, preserving its audience.
 3. On an isolated origin with anonymous records, check desktop and narrow
@@ -184,4 +185,5 @@ Requests from this execution host, with allowed Origin headers, timed out
 before any HTTP response both inside and outside the sandbox. This is not
 evidence of an Origin rejection or a failed remote Worker. Hosted in-app Yahoo QA
 and independent live verification of the Sites trial remain pending, and
-remain the product gate, before publishing the public Pages site.
+remain the product gate for the hosted Yahoo path. The public Pages site
+is already published.

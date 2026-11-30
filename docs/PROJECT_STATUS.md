@@ -7,7 +7,8 @@ Latest stable feature checkpoint before this documentation revision:
 `0362cca Update README.md`
 
 This 2026-11-30 revision is documentation-only. It records that the GitHub
-repository is public and that the public Pages release hold remains in place.
+repository is public and that the public Pages site is live at
+https://xue-bowen.github.io/atlas-portfolio/. In-app Yahoo QA is still pending.
 
 Repository: https://github.com/xue-bowen/atlas-portfolio (public)
 
@@ -844,9 +845,10 @@ The remaining public-release workstreams are:
 2. Confirm the intended friend/public access audience and finish public-release
    checks. Repeat anonymous checks after further functional changes. The
    GitHub repository is public at https://github.com/xue-bowen/atlas-portfolio.
-   Public source is not the same as a live GitHub Pages site.
-3. Keep the complete-market-data condition for publishing the public Pages
-   site. The verified
+   The public Pages site is live at
+   https://xue-bowen.github.io/atlas-portfolio/.
+3. Keep the complete-market-data condition for confidence in the hosted
+   Yahoo path; in-app QA is still pending. The verified
    scope covers ordinary US holdings, dated FX, manual forward/reverse splits,
    and IVV/QQQ adjusted comparisons. Other corporate actions remain explicit
    limits, rather than being silently treated as splits or fabricated prices.
@@ -981,8 +983,8 @@ The hosted sign-in gate was confirmed; an authenticated hosted-app check needs
 the owner's sign-in. [Deployment details](DEPLOYMENT.md) record Site identity
 and the exact saved version. As of 2026-11-30 the GitHub repository is public;
 that later confirmation supersedes the private-source status in this 2026-11-23
-note. Complete market data is still required before publishing the public
-GitHub Pages site.
+note. The public GitHub Pages site was subsequently published on 2026-11-30;
+in-app Yahoo QA is still pending.
 Extra providers beyond the current Yahoo/Eastmoney path, manual quote entry,
 expanded provenance UI, SPX Delta, advanced attribution, and more benchmarks
 are deferred until after the first public release. Existing market metadata
@@ -991,9 +993,9 @@ remains intact.
 ## Next task
 
 On 2026-11-30 the owner confirmed that making the GitHub repository public was
-intentional. The repository is https://github.com/xue-bowen/atlas-portfolio.
-This supersedes earlier notes that the source remained private. Public source
-is not the same as a live GitHub Pages site.
+intentional, and later the same day cleared the hold on publishing the public
+Pages site. The repository is https://github.com/xue-bowen/atlas-portfolio.
+The live Pages site is https://xue-bowen.github.io/atlas-portfolio/.
 
 The 2026-11-24 Sites handoff still applies. The private trial was rebuilt with
 `VITE_YAHOO_BRIDGE_URL` set to
@@ -1012,10 +1014,12 @@ desktop and mobile layouts, and export/restore/reload. Keep unavailable
 checks explicit. A Worker endpoint check is not a substitute for this
 authenticated frontend verification. See [current deployment notes](DEPLOYMENT.md).
 
-Public GitHub Pages is still not enabled or built.
-`https://xue-bowen.github.io/atlas-portfolio/` returns 404, and the manual
-Pages workflow has not been dispatched. The release hold on automatically
-publishing the public site still stands until the owner explicitly clears it.
+On 2026-11-30 GitHub Pages was enabled with GitHub Actions as the source, and
+the manual workflow succeeded on `main` at `0362cca` (run
+https://github.com/xue-bowen/atlas-portfolio/actions/runs/46389326557),
+with `VITE_YAHOO_BRIDGE_URL` set to the deployed Worker URL.
+`https://xue-bowen.github.io/atlas-portfolio/` returns the Atlas application.
+Later updates still require a manual dispatch; pushes do not deploy.
 
 Use the deployed private trial with the owner's sign-in, collect feedback,
 and resolve only concrete trial issues before opening the hosted audience

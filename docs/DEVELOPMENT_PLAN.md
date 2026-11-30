@@ -314,7 +314,7 @@ Excess\ Return=Portfolio\ TWR-Benchmark\ Total\ Return
 
 ### 6.2 个人试用与 GitHub 开源策略
 
-第一阶段优先完成用户本人和朋友可用的公开试用。代码已在公开 GitHub 仓库 https://github.com/xue-bowen/atlas-portfolio 中维护。公开 GitHub Pages 站点仍须在完成核对与验收、并由所有者明确解除发布限制后再部署：
+第一阶段优先完成用户本人和朋友可用的公开试用。代码已在公开 GitHub 仓库 https://github.com/xue-bowen/atlas-portfolio 中维护。公开 GitHub Pages 站点已部署在 https://xue-bowen.github.io/atlas-portfolio/ ；后续更新仍需手动触发 Pages 工作流。继续核对历史与当前文件、数据来源条款及发布配置：
 
 - 不需要账号系统、多用户或支付；公开站点是各浏览器本地账本的入口。
 - 个人账本已迁至 IndexedDB，旧版 localStorage 账本可一次性迁移；JSON 完整备份恢复和 JSON/CSV 批量合并已实现。
