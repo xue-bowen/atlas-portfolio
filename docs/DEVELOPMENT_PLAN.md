@@ -314,7 +314,7 @@ Excess\ Return=Portfolio\ TWR-Benchmark\ Total\ Return
 
 ### 6.2 个人试用与 GitHub 开源策略
 
-第一阶段优先完成用户本人和朋友可用的公开试用。代码目前在 GitHub 私有仓库中维护；公开前核对历史与当前文件、数据来源条款及发布配置：
+第一阶段优先完成用户本人和朋友可用的公开试用。代码已在公开 GitHub 仓库 https://github.com/xue-bowen/atlas-portfolio 中维护。公开 GitHub Pages 站点仍须在完成核对与验收、并由所有者明确解除发布限制后再部署：
 
 - 不需要账号系统、多用户或支付；公开站点是各浏览器本地账本的入口。
 - 个人账本已迁至 IndexedDB，旧版 localStorage 账本可一次性迁移；JSON 完整备份恢复和 JSON/CSV 批量合并已实现。
@@ -466,7 +466,7 @@ Atlas 不采购付费 API、付费行情订阅或专业实时行情。首次公�
 
 ## 10. 当前实现节点（2026-08-16）
 
-已验证并推送到私有 GitHub 仓库的节点包括：
+已验证并推送到 GitHub 仓库的节点包括（本节写于 2026-08-16，当时仓库仍为私有）：
 
 - `d3502a6 feat: initialize empty personal ledger`：匿名演示账本与空白个人账本分离；个人 CNY 入金在浏览器本地保存。
 - `4269581 docs: add project status handoff`：仓库内新增 `docs/PROJECT_STATUS.md`，用于新窗口或未来协作的快速交接。
