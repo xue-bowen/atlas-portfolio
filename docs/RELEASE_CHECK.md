@@ -22,7 +22,8 @@ npm run preview -- --base=/atlas-portfolio/ --host 127.0.0.1 --port 5275 --stric
    must remain open. No market-price CSV control is needed.
 3. Wait for current prices and both FX rates. Check the ordinary price's
    source and actual date, complete coverage, and the ledger balances below.
-4. Calculate history. All 14 selected snapshot dates must have prices and FX;
+4. Wait for the automatic history calculation (no click needed). All weekly
+   and flow snapshot dates must have prices and FX (no partial-history note);
    both adjusted benchmark cards must show a return, actual close dates, and
    a source. Live values change, so do not hard-code a return as a release test.
 5. Export JSON. Check the actual downloaded file contains the same events and

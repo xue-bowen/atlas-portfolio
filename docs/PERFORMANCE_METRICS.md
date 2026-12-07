@@ -18,6 +18,26 @@ Contribution values are positive inputs. Withdrawal values are positive
 outputs. A daily signed net external flow is calculated as cash contributions
 plus in-kind contributions minus withdrawals.
 
+## Snapshot dates
+
+Historical performance values the portfolio on the first ledger date, on every
+external-flow date (CNY deposits, CNY withdrawals, and in-kind contributions),
+on one Friday close per week, and on the latest completed close. Trades and
+internal cash movements do not change time-weighted return, so they do not need
+their own valuation; this keeps long ledgers to roughly one valuation per week.
+USD/CNY (and HKD/CNY when HKD cash exists) is loaded with one Frankfurter range
+request per pair, falling back to cached per-date lookups. Dates are valued
+with at most six in flight. The calculation runs automatically about half a
+second after the ledger or security profiles change; **Recalculate** forces a
+fresh run.
+
+When some dates cannot be valued, a failed date without external flows is
+skipped (the TWR period spans it), while a failed external-flow date breaks the
+series. The longest remaining run of at least two dates is plotted and labelled
+as partial, and the problems are grouped by kind and security. If the plotted
+range starts after the first ledger date, net contributions are not drawn
+because their opening balance would be unknown.
+
 ## Daily close snapshot
 
 A daily snapshot is derived from the ledger and can always be rebuilt. For a

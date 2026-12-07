@@ -45,6 +45,9 @@ export function CnyNavChart({ points, showContributions = true }: CnyNavChartPro
     points.map((point) => `${x(point.date).toFixed(2)},${y(value(point)).toFixed(2)}`).join(" ");
   const range = extremes(points, (point) => point.navCny)!;
   const pointRadius = points.length > 60 ? 1.75 : 3;
+  // Keep extreme labels inside the plot and clear of the x axis.
+  const labelX = (date: string) => Math.min(Math.max(x(date), left + 28), width - right - 28);
+  const belowOrAbove = (pointY: number) => (pointY + 16 > height - bottom - 4 ? pointY - 8 : pointY + 16);
 
   return (
     <figure className="performance-twr-chart performance-nav-chart">
@@ -75,11 +78,13 @@ export function CnyNavChart({ points, showContributions = true }: CnyNavChartPro
             <title>{`${point.date}: NAV ${cny.format(point.navCny)}${showContributions ? `; net contributions ${cny.format(point.cumulativeNetContributionsCny)}` : ""}`}</title>
           </circle>
         ))}
-        <text className="performance-chart-extreme" x={x(range.max.date)} y={y(range.max.navCny) - 8} textAnchor="middle">
-          {`max ${compactCny.format(range.max.navCny)}`}
-        </text>
-        {range.min.date !== range.max.date && (
-          <text className="performance-chart-extreme" x={x(range.min.date)} y={y(range.min.navCny) + 16} textAnchor="middle">
+        {range.max.date !== lastDate && (
+          <text className="performance-chart-extreme" x={labelX(range.max.date)} y={y(range.max.navCny) - 8} textAnchor="middle">
+            {`max ${compactCny.format(range.max.navCny)}`}
+          </text>
+        )}
+        {range.min.date !== range.max.date && range.min.date !== lastDate && (
+          <text className="performance-chart-extreme" x={labelX(range.min.date)} y={belowOrAbove(y(range.min.navCny))} textAnchor="middle">
             {`min ${compactCny.format(range.min.navCny)}`}
           </text>
         )}

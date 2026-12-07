@@ -13,11 +13,14 @@ import { StockSplitForm } from "./components/StockSplitForm";
 import { UsdTwrChart } from "./components/UsdTwrChart";
 import { UsdCashHistoryTable } from "./components/UsdCashHistoryTable";
 import { LedgerEventList } from "./components/LedgerEventList";
+import { loadBenchmarkAdjustedReturns } from "./data/loadBenchmarkAdjustedReturns";
+import { HistoryIssueList } from "./components/HistoryIssueList";
 import {
-  loadBenchmarkAdjustedReturns,
-  type BenchmarkAdjustedReturn,
-} from "./data/loadBenchmarkAdjustedReturns";
-import { loadHistoricalValuationInputs } from "./data/loadHistoricalValuationInputs";
+  historicalPerformanceEndDate,
+  type HistoricalPerformanceSources,
+} from "./data/calculateHistoricalPerformance";
+import { RangeHistoricalFxSource } from "./data/rangeHistoricalFxSource";
+import { useHistoricalPerformance } from "./useHistoricalPerformance";
 import { parseLedgerCsv } from "./data/parseLedgerCsv";
 import { replaceLedgerEvent } from "./domain/editLedgerEvent";
 import {
@@ -54,14 +57,11 @@ import {
 } from "./data/securityProfileStorage";
 import { calculateBalances } from "./domain/calculateBalances";
 import { calculateCashValuation } from "./domain/calculateCashValuation";
-import { calculateCnyPerformanceSeries, type CnyPerformancePoint } from "./domain/calculateCnyPerformanceSeries";
-import { calculateDailyPortfolioSnapshots } from "./domain/calculateDailyPortfolioSnapshots";
 import {
   calculateCurrentCnyPerformance,
   type CurrentCnyPerformanceUnavailableReason,
 } from "./domain/calculateCurrentCnyPerformance";
 import { calculateUsdCashHistory } from "./domain/calculateUsdCashHistory";
-import { calculateUsdTwrSeries, type UsdTwrPoint } from "./domain/calculateUsdTwrSeries";
 import {
   calculateHoldingsValuation,
   type PositionSecurityMapping,
@@ -74,7 +74,6 @@ import type { Currency, LedgerEvent } from "./domain/ledger";
 import type { FxRateRequest, MarketDataAssetType } from "./domain/marketData";
 import { removeLedgerEvent } from "./domain/removeLedgerEvent";
 import { previewLedgerMerge, type LedgerMergePreview } from "./domain/previewLedgerMerge";
-import { selectUsdTwrSnapshotDates } from "./domain/selectUsdTwrSnapshotDates";
 import { completedUsCloseDate } from "./domain/completedUsCloseDate";
 import { addStockSplitEvent } from "./domain/addStockSplitEvent";
 
@@ -129,9 +128,10 @@ const valuationFxRequests: Array<{
   },
 ];
 
+const frankfurterFxProvider = new FrankfurterFxProvider();
 const valuationFxService = new CachedFxRateService(
   new IndexedDbMarketDataCache(),
-  new FrankfurterFxProvider(),
+  frankfurterFxProvider,
 );
 
 const holdingsMarketDataCache = new IndexedDbMarketDataCache();
@@ -147,6 +147,41 @@ function automaticMarketSources() {
   return {
     quotes: yahoo ? new FallbackSecurityQuoteProvider(yahoo, eastmoney) : eastmoney,
     adjustedPrices: yahoo,
+  };
+}
+
+/** Fresh market-data sources for one history calculation over [startDate, endDate]. */
+function createHistoricalPerformanceSources(
+  startDate: string,
+  endDate: string,
+): HistoricalPerformanceSources {
+  const sources = automaticMarketSources();
+  const quoteService = new CachedSecurityQuoteService(
+    holdingsMarketDataCache,
+    sources.quotes,
+  );
+  return {
+    fxSource: new RangeHistoricalFxSource(
+      startDate,
+      endDate,
+      frankfurterFxProvider,
+      valuationFxService,
+    ),
+    quoteSource: new ImportedFirstHistoricalQuoteSource(
+      importedMarketPriceStore,
+      quoteService,
+    ),
+    loadBenchmarks: (start, end, seriesDates) =>
+      loadBenchmarkAdjustedReturns(
+        start,
+        end,
+        importedMarketPriceStore,
+        [
+          ...(sources.adjustedPrices ? [sources.adjustedPrices] : []),
+          new EastmoneyBenchmarkPriceSource(start, end),
+        ],
+        seriesDates,
+      ),
   };
 }
 
@@ -216,26 +251,6 @@ type InKindContributionValueStates = Record<
   string,
   InKindContributionValueState
 >;
-
-type UsdTwrState =
-  | { status: "IDLE" }
-  | ({
-      sourceLedger: readonly LedgerEvent[];
-      sourceProfiles: readonly PositionSecurityMapping[];
-    } & (
-      | { status: "LOADING" }
-      | {
-          status: "READY";
-          cumulativeReturn: number;
-          startDate: string;
-          endDate: string;
-          snapshotCount: number;
-          benchmarks: BenchmarkAdjustedReturn[];
-          points: UsdTwrPoint[];
-          cnyPoints: CnyPerformancePoint[];
-        }
-      | { status: "UNAVAILABLE"; reasons: string[] }
-    ));
 
 type PendingLedgerMerge = {
   fileName: string;
@@ -447,8 +462,6 @@ export default function App() {
   const [inKindContributionValueStates, setInKindContributionValueStates] =
     useState<InKindContributionValueStates>({});
   const inKindContributionValueRequestId = useRef(0);
-  const [usdTwrState, setUsdTwrState] = useState<UsdTwrState>({ status: "IDLE" });
-  const usdTwrRequestId = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -624,12 +637,17 @@ export default function App() {
     ),
   ].sort((left, right) => left.localeCompare(right));
   const securityProfiles = securityProfileRegistry.profiles;
-  const displayedUsdTwrState: UsdTwrState =
-    usdTwrState.status !== "IDLE" &&
-    usdTwrState.sourceLedger === ledger &&
-    usdTwrState.sourceProfiles === securityProfiles
-      ? usdTwrState
-      : { status: "IDLE" };
+  const historyEndingDate = historicalPerformanceEndDate(previousLocalDate(), completedUsCloseDate());
+  const { view: historyView, recalculate: recalculateHistory } = useHistoricalPerformance({
+    ledger,
+    profiles: securityProfiles,
+    endingDate: historyEndingDate,
+    enabled:
+      isPersonalLedger &&
+      ledgerLoadState.status === "READY" &&
+      ledger.length > 0,
+    createSources: createHistoricalPerformanceSources,
+  });
   const resolvedSecurityQuotes = Object.values(positionQuoteStates)
     .filter(
       (state): state is Extract<PositionQuoteState, { status: "RESOLVED" }> =>
@@ -1224,96 +1242,6 @@ export default function App() {
           ? `Could not save the security profile: ${error.message}`
           : "Could not save the security profile.",
       );
-    }
-  }
-
-  async function calculateHistoricalUsdTwr() {
-    const endingDate = [previousLocalDate(), completedUsCloseDate()].sort()[0];
-    const dates = selectUsdTwrSnapshotDates(ledger, endingDate);
-    if (dates.length < 2) {
-      setUsdTwrState({
-        status: "UNAVAILABLE",
-        sourceLedger: ledger,
-        sourceProfiles: securityProfiles,
-        reasons: ["At least one completed close after the first ledger date is needed."],
-      });
-      return;
-    }
-
-    const requestId = usdTwrRequestId.current + 1;
-    usdTwrRequestId.current = requestId;
-    setUsdTwrState({
-      status: "LOADING",
-      sourceLedger: ledger,
-      sourceProfiles: securityProfiles,
-    });
-
-    try {
-      const sources = automaticMarketSources();
-      const quoteService = new CachedSecurityQuoteService(
-        holdingsMarketDataCache,
-        sources.quotes,
-      );
-      const historicalQuoteSource = new ImportedFirstHistoricalQuoteSource(
-        importedMarketPriceStore,
-        quoteService,
-      );
-      const loaded = await loadHistoricalValuationInputs(
-        ledger,
-        dates,
-        securityProfiles,
-        valuationFxService,
-        historicalQuoteSource,
-      );
-      if (usdTwrRequestId.current !== requestId) return;
-
-      if (loaded.status === "UNAVAILABLE") {
-        setUsdTwrState({
-          status: "UNAVAILABLE",
-          sourceLedger: ledger,
-          sourceProfiles: securityProfiles,
-          reasons: loaded.issues.map(
-            (issue) => `${issue.date} · ${issue.symbol ?? issue.kind}: ${issue.message}`,
-          ),
-        });
-        return;
-      }
-
-      const snapshots = calculateDailyPortfolioSnapshots(ledger, loaded.inputs);
-      const points = calculateUsdTwrSeries(snapshots);
-      const cnyPoints = calculateCnyPerformanceSeries(snapshots);
-      const benchmarks = await loadBenchmarkAdjustedReturns(
-        points[0].date,
-        points.at(-1)!.date,
-        importedMarketPriceStore,
-        [
-          ...(sources.adjustedPrices ? [sources.adjustedPrices] : []),
-          new EastmoneyBenchmarkPriceSource(points[0].date, points.at(-1)!.date),
-        ],
-      );
-      if (usdTwrRequestId.current !== requestId) return;
-      setUsdTwrState({
-        status: "READY",
-        sourceLedger: ledger,
-        sourceProfiles: securityProfiles,
-        cumulativeReturn: points.at(-1)!.cumulativeReturn,
-        startDate: points[0].date,
-        endDate: points.at(-1)!.date,
-        snapshotCount: points.length,
-        benchmarks,
-        points,
-        cnyPoints,
-      });
-    } catch (error) {
-      if (usdTwrRequestId.current !== requestId) return;
-      setUsdTwrState({
-        status: "UNAVAILABLE",
-        sourceLedger: ledger,
-        sourceProfiles: securityProfiles,
-        reasons: [
-          error instanceof Error ? error.message : "Historical return could not be calculated.",
-        ],
-      });
     }
   }
 
@@ -3899,71 +3827,114 @@ export default function App() {
         <div className="performance-usd-twr">
           <h3>Historical portfolio performance</h3>
           <p>
-            Calculate CNY portfolio value and cumulative USD investment return
-            at completed daily closes. USD TWR removes deposits, withdrawals,
-            and in-kind contributions; its first close starts at 100.
+            CNY portfolio value and cumulative USD investment return at
+            completed weekly closes and every deposit or withdrawal date,
+            calculated automatically after ledger changes. USD TWR removes
+            deposits, withdrawals, and in-kind contributions; its first close
+            starts at 100.
           </p>
-          <button
-            type="button"
-            onClick={() => void calculateHistoricalUsdTwr()}
-            disabled={!isPersonalLedger || displayedUsdTwrState.status === "LOADING"}
-          >
-            {displayedUsdTwrState.status === "LOADING"
-              ? "Calculating…"
-              : displayedUsdTwrState.status === "READY"
-                ? "Recalculate history"
-                : "Calculate history"}
-          </button>
+          <div className="performance-history-actions">
+            <button
+              type="button"
+              onClick={recalculateHistory}
+              disabled={!isPersonalLedger || ledger.length === 0}
+            >
+              Recalculate
+            </button>
+            {historyView.busy && (
+              <span className="performance-history-progress" role="status">
+                {historyView.progress
+                  ? `Valuing ${historyView.progress.completed} / ${historyView.progress.total} closes…`
+                  : "Calculating history…"}
+                {historyView.progress && (
+                  <progress
+                    max={historyView.progress.total}
+                    value={historyView.progress.completed}
+                  />
+                )}
+              </span>
+            )}
+            {historyView.shown?.stale && (
+              <span className="performance-stale-badge">
+                Stale · last calculated {historyView.shown.savedAt?.slice(0, 10)}
+                {historyView.busy ? ", updating" : ""}
+              </span>
+            )}
+          </div>
           {!isPersonalLedger && (
             <p>Start or import a personal ledger to calculate historical return.</p>
           )}
-          {displayedUsdTwrState.status === "READY" && (
-            <div role="status">
-              <h4>CNY portfolio value history</h4>
-              <CnyNavChart points={displayedUsdTwrState.cnyPoints} />
-              <h4>USD time-weighted return</h4>
-              <p className="performance-usd-twr-result">
-                <strong>{percentage.format(displayedUsdTwrState.cumulativeReturn)}</strong>
-                {" cumulative · "}
-                {displayedUsdTwrState.startDate} to {displayedUsdTwrState.endDate}
-                {` · ${displayedUsdTwrState.snapshotCount} closes`}
-              </p>
-              <UsdTwrChart points={displayedUsdTwrState.points} />
-              <h4>IVV and QQQ comparison</h4>
-              <p>
-                Same period, USD return from dividend- and split-adjusted daily
-                closes. Both endpoints use the same data source.
-              </p>
-              <dl className="performance-benchmarks">
-                {displayedUsdTwrState.benchmarks.map((benchmark) => (
-                  <div key={benchmark.symbol}>
-                    <dt>{benchmark.symbol}</dt>
-                    {benchmark.status === "READY" ? (
-                      <dd>
-                        <strong>{percentage.format(benchmark.adjustedReturn)}</strong>
-                        <span>
-                          Closes: {benchmark.startCloseDate} to {benchmark.endCloseDate}
-                        </span>
-                        <span>{benchmark.source}</span>
-                      </dd>
-                    ) : (
-                      <dd>Unavailable: {benchmark.reason}</dd>
-                    )}
+          {historyView.shown && (() => {
+            const { result } = historyView.shown;
+            const coverage = result.coverage;
+            return (
+              <div className={historyView.shown.stale ? "performance-history-stale" : undefined}>
+                {coverage.issueGroups.length > 0 && (
+                  <div className="performance-partial" role="note">
+                    <strong>
+                      Partial history: {coverage.plottedDateCount} of {coverage.requestedDateCount} closes
+                      could be valued ({result.startDate} to {result.endDate}).
+                    </strong>
+                    <HistoryIssueList groups={coverage.issueGroups} />
                   </div>
-                ))}
-              </dl>
-            </div>
-          )}
-          {displayedUsdTwrState.status === "UNAVAILABLE" && (
+                )}
+                <h4>CNY portfolio value history</h4>
+                <CnyNavChart
+                  points={result.cnyPoints}
+                  showContributions={coverage.startsAtFirstDate}
+                />
+                <h4>USD time-weighted return</h4>
+                <p className="performance-usd-twr-result">
+                  <strong>{percentage.format(result.cumulativeReturn)}</strong>
+                  {" cumulative · "}
+                  {result.startDate} to {result.endDate}
+                  {` · ${result.snapshotCount} closes`}
+                </p>
+                <UsdTwrChart
+                  points={result.points}
+                  benchmarks={result.benchmarks.flatMap((benchmark) =>
+                    benchmark.status === "READY" && benchmark.series
+                      ? [{ symbol: benchmark.symbol, series: benchmark.series }]
+                      : [],
+                  )}
+                />
+                <h4>IVV and QQQ comparison</h4>
+                <p>
+                  Same period, USD return from dividend- and split-adjusted daily
+                  closes. Both endpoints use the same data source.
+                </p>
+                <dl className="performance-benchmarks">
+                  {result.benchmarks.map((benchmark) => (
+                    <div key={benchmark.symbol}>
+                      <dt>{benchmark.symbol}</dt>
+                      {benchmark.status === "READY" ? (
+                        <dd>
+                          <strong>{percentage.format(benchmark.adjustedReturn)}</strong>
+                          <span>
+                            Closes: {benchmark.startCloseDate} to {benchmark.endCloseDate}
+                          </span>
+                          <span>{benchmark.source}</span>
+                        </dd>
+                      ) : (
+                        <dd>Unavailable: {benchmark.reason}</dd>
+                      )}
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            );
+          })()}
+          {historyView.unavailable && (
             <div className="performance-unavailable" role="status">
               <strong>USD TWR unavailable</strong>
-              <ul>
-                {displayedUsdTwrState.reasons.slice(0, 3).map((reason, index) => (
-                  <li key={`${index}:${reason}`}>{reason}</li>
-                ))}
-              </ul>
-              {displayedUsdTwrState.reasons.length > 3 && (
-                <p>{displayedUsdTwrState.reasons.length - 3} more missing inputs.</p>
+              {historyView.unavailable.issueGroups.length > 0 ? (
+                <HistoryIssueList groups={historyView.unavailable.issueGroups} />
+              ) : (
+                <ul>
+                  {historyView.unavailable.reasons.slice(0, 3).map((reason, index) => (
+                    <li key={`${index}:${reason}`}>{reason}</li>
+                  ))}
+                </ul>
               )}
             </div>
           )}

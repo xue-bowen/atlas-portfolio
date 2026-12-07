@@ -48,6 +48,9 @@ export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
     values.map((value) => `${x(value.date).toFixed(2)},${y(value.value).toFixed(2)}`).join(" ");
   const range = extremes(points, (point) => point.growthIndex)!;
   const pointRadius = points.length > 60 ? 1.75 : 3;
+  // Keep extreme labels inside the plot and clear of the x axis.
+  const labelX = (date: string) => Math.min(Math.max(x(date), left + 28), width - right - 28);
+  const belowOrAbove = (pointY: number) => (pointY + 16 > height - bottom - 4 ? pointY - 8 : pointY + 16);
 
   return (
     <figure className="performance-twr-chart">
@@ -86,11 +89,13 @@ export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
             <title>{`${point.date}: ${point.growthIndex.toFixed(2)}`}</title>
           </circle>
         ))}
-        <text className="performance-chart-extreme" x={x(range.max.date)} y={y(range.max.growthIndex) - 8} textAnchor="middle">
-          {`max ${range.max.growthIndex.toFixed(1)}`}
-        </text>
-        {range.min.date !== range.max.date && (
-          <text className="performance-chart-extreme" x={x(range.min.date)} y={y(range.min.growthIndex) + 16} textAnchor="middle">
+        {range.max.date !== lastDate && (
+          <text className="performance-chart-extreme" x={labelX(range.max.date)} y={y(range.max.growthIndex) - 8} textAnchor="middle">
+            {`max ${range.max.growthIndex.toFixed(1)}`}
+          </text>
+        )}
+        {range.min.date !== range.max.date && range.min.date !== lastDate && (
+          <text className="performance-chart-extreme" x={labelX(range.min.date)} y={belowOrAbove(y(range.min.growthIndex))} textAnchor="middle">
             {`min ${range.min.growthIndex.toFixed(1)}`}
           </text>
         )}
