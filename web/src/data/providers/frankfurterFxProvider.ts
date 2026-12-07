@@ -195,4 +195,87 @@ export class FrankfurterFxProvider implements FxRateProvider {
       isDelayed: true,
     };
   }
+
+  /**
+   * One request for a whole date range. Frankfurter's blended series has a
+   * row per calendar day; results are returned in date order.
+   */
+  async getFxRateRange(
+    pair: FxRateRequest["pair"],
+    from: string,
+    to: string,
+  ): Promise<FxRate[]> {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(to) ||
+      from > to
+    ) {
+      throw new MarketDataProviderError(
+        this.id,
+        "NOT_SUPPORTED",
+        "Frankfurter FX ranges need two ordered YYYY-MM-DD dates.",
+      );
+    }
+
+    const parameters = new URLSearchParams({
+      base: pair.baseCurrency,
+      quotes: pair.quoteCurrency,
+      from,
+      to,
+    });
+    let response: Response;
+    try {
+      response = await this.fetchFunction(
+        `${FRANKFURTER_RATES_URL}?${parameters.toString()}`,
+        { headers: { Accept: "application/json" } },
+      );
+    } catch {
+      throw new MarketDataProviderError(
+        this.id,
+        "NETWORK_ERROR",
+        "Unable to reach Frankfurter.",
+      );
+    }
+    if (!response.ok) {
+      throw errorForResponse(response.status);
+    }
+    let responseBody: unknown;
+    try {
+      responseBody = await response.json();
+    } catch {
+      throw new MarketDataProviderError(
+        this.id,
+        "INVALID_RESPONSE",
+        "Frankfurter returned invalid JSON.",
+      );
+    }
+    if (!Array.isArray(responseBody)) {
+      throw new MarketDataProviderError(
+        this.id,
+        "INVALID_RESPONSE",
+        "Frankfurter returned an unexpected FX range response.",
+      );
+    }
+    const fetchedAt = this.now().toISOString();
+    return responseBody
+      .filter(
+        (value): value is FrankfurterRate =>
+          isFrankfurterRate(value) &&
+          value.base === pair.baseCurrency &&
+          value.quote === pair.quoteCurrency &&
+          value.date >= from &&
+          value.date <= to,
+      )
+      .sort((left, right) => left.date.localeCompare(right.date))
+      .map((value) => ({
+        kind: "FX_RATE" as const,
+        pair,
+        rate: value.rate,
+        marketTimestamp: `${value.date}T00:00:00.000Z`,
+        fetchedAt,
+        provider: this.id,
+        sourceInstitution: sourceInstitution(value),
+        isDelayed: true,
+      }));
+  }
 }

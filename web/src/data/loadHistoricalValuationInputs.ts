@@ -4,6 +4,7 @@ import type {
 } from "../domain/calculateDailyPortfolioSnapshots";
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "../domain/ledger";
+import { mapWithConcurrency } from "./mapWithConcurrency";
 import {
   isCalendarDate,
   type FxRate,
@@ -29,7 +30,19 @@ export interface HistoricalValuationIssue {
 
 export type HistoricalValuationInputResult =
   | { status: "READY"; inputs: DailyPortfolioValuationInput[] }
-  | { status: "UNAVAILABLE"; issues: HistoricalValuationIssue[] };
+  | {
+      status: "UNAVAILABLE";
+      issues: HistoricalValuationIssue[];
+      /** Fully valued dates only, in date order; failed dates are omitted. */
+      inputs: DailyPortfolioValuationInput[];
+    };
+
+export interface HistoricalValuationLoadOptions {
+  /** Dates valued at the same time. Defaults to 6. */
+  concurrency?: number;
+  onProgress?: (completedDates: number, totalDates: number) => void;
+  signal?: AbortSignal;
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Market data unavailable.";
@@ -77,18 +90,10 @@ export async function loadHistoricalValuationInputs(
   securityProfiles: readonly PositionSecurityMapping[],
   fxSource: HistoricalFxSource,
   quoteSource: HistoricalQuoteSource,
+  options: HistoricalValuationLoadOptions = {},
 ): Promise<HistoricalValuationInputResult> {
   const orderedDates = [...dates].sort((left, right) => left.localeCompare(right));
   const seenDates = new Set<string>();
-  const issues: HistoricalValuationIssue[] = [];
-  const inputs: DailyPortfolioValuationInput[] = [];
-  const profileBySymbol = new Map(
-    securityProfiles.map((profile) => [
-      profile.positionSymbol.toUpperCase(),
-      profile,
-    ]),
-  );
-
   for (const date of orderedDates) {
     if (!isCalendarDate(date)) {
       throw new Error(`Historical valuation date ${date} is invalid.`);
@@ -97,7 +102,41 @@ export async function loadHistoricalValuationInputs(
       throw new Error(`Historical valuation date ${date} appears more than once.`);
     }
     seenDates.add(date);
+  }
 
+  const profileBySymbol = new Map(
+    securityProfiles.map((profile) => [
+      profile.positionSymbol.toUpperCase(),
+      profile,
+    ]),
+  );
+  let completedDates = 0;
+
+  const perDate = await mapWithConcurrency(
+    orderedDates,
+    options.concurrency ?? 6,
+    async (date) => {
+      const result = await loadDate(date);
+      completedDates += 1;
+      options.onProgress?.(completedDates, orderedDates.length);
+      return result;
+    },
+    options.signal,
+  );
+
+  const issues = perDate.flatMap((result) => result.issues);
+  const inputs = perDate.flatMap((result) =>
+    result.issues.length === 0 ? [result.input] : [],
+  );
+  return issues.length > 0
+    ? { status: "UNAVAILABLE", issues, inputs }
+    : { status: "READY", inputs };
+
+  async function loadDate(date: string): Promise<{
+    input: DailyPortfolioValuationInput;
+    issues: HistoricalValuationIssue[];
+  }> {
+    const issues: HistoricalValuationIssue[] = [];
     const eventsThroughDate = events.filter((event) => event.occurredAt <= date);
     const balances = calculateBalances(eventsThroughDate);
     const mappings: PositionSecurityMapping[] = [];
@@ -183,16 +222,15 @@ export async function loadHistoricalValuationInputs(
       securityQuotes.push(result.value.quote);
     });
 
-    inputs.push({
-      date,
-      securityMappings: mappings,
-      securityQuotes,
-      usdCnyRate,
-      hkdCnyRate,
-    });
+    return {
+      input: {
+        date,
+        securityMappings: mappings,
+        securityQuotes,
+        usdCnyRate,
+        hkdCnyRate,
+      },
+      issues,
+    };
   }
-
-  return issues.length > 0
-    ? { status: "UNAVAILABLE", issues }
-    : { status: "READY", inputs };
 }
