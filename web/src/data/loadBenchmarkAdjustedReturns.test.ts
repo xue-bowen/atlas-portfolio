@@ -114,4 +114,31 @@ describe("loadBenchmarkAdjustedReturns", () => {
     ]);
     expect(results.every((result) => result.status === "UNAVAILABLE")).toBe(true);
   });
+
+  it("samples a same-source adjusted series for comparison lines", async () => {
+    const store = testStore();
+    await store.putAll([
+      { date: "2026-01-02", security: ivv, closeUsd: 100, adjustedCloseUsd: 90 },
+      { date: "2026-01-05", security: ivv, closeUsd: 101, adjustedCloseUsd: 95 },
+      { date: "2026-01-06", security: ivv, closeUsd: 102, adjustedCloseUsd: 99 },
+      { date: "2026-01-02", security: qqq, closeUsd: 200, adjustedCloseUsd: 180 },
+      { date: "2026-01-06", security: qqq, closeUsd: 210 },
+    ]);
+
+    const results = await loadBenchmarkAdjustedReturns(
+      "2026-01-02", "2026-01-07", store, undefined,
+      ["2026-01-02", "2026-01-04", "2026-01-05", "2026-01-07"],
+    );
+    expect(results[0]).toMatchObject({
+      status: "READY",
+      series: [
+        { date: "2026-01-02", adjustedCloseUsd: 90 },
+        { date: "2026-01-04", adjustedCloseUsd: 90 },
+        { date: "2026-01-05", adjustedCloseUsd: 95 },
+        { date: "2026-01-07", adjustedCloseUsd: 99 },
+      ],
+    });
+    expect(results[1].status).toBe("UNAVAILABLE");
+    await store.close();
+  });
 });

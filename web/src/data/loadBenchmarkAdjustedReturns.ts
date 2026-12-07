@@ -30,6 +30,11 @@ export interface BenchmarkAdjustedPriceSource {
   ): Promise<BenchmarkAdjustedObservation | undefined>;
 }
 
+export interface BenchmarkSeriesPoint {
+  date: string;
+  adjustedCloseUsd: number;
+}
+
 export type BenchmarkAdjustedReturn =
   | {
       status: "READY";
@@ -38,6 +43,8 @@ export type BenchmarkAdjustedReturn =
       startCloseDate: string;
       endCloseDate: string;
       source: string;
+      /** Adjusted closes on or before each requested series date, same source as the return. */
+      series?: BenchmarkSeriesPoint[];
     }
   | { status: "UNAVAILABLE"; symbol: BenchmarkSymbol; reason: string };
 
@@ -65,6 +72,7 @@ export async function loadBenchmarkAdjustedReturns(
   endDate: string,
   source: BenchmarkAdjustedPriceSource,
   automaticSource?: BenchmarkAdjustedPriceSource | readonly BenchmarkAdjustedPriceSource[],
+  seriesDates?: readonly string[],
 ): Promise<BenchmarkAdjustedReturn[]> {
   if (!isCalendarDate(startDate) || !isCalendarDate(endDate) || startDate >= endDate) {
     throw new Error("Benchmark comparison requires two ordered calendar dates.");
@@ -95,6 +103,9 @@ export async function loadBenchmarkAdjustedReturns(
         if (!Number.isFinite(adjustedReturn)) {
           throw new Error("Adjusted benchmark return is invalid.");
         }
+        const series = seriesDates
+          ? await loadSeries(selected, security, seriesDates)
+          : undefined;
         return {
           status: "READY" as const,
           symbol,
@@ -102,6 +113,7 @@ export async function loadBenchmarkAdjustedReturns(
           startCloseDate: start.date,
           endCloseDate: end.date,
           source: selected.label ?? "Local imported adjusted closes",
+          ...(series ? { series } : {}),
         };
       } catch (error) {
         failures.push(`${selected.label ?? "Local imported adjusted closes"}: ${
@@ -111,4 +123,25 @@ export async function loadBenchmarkAdjustedReturns(
     }
     return { status: "UNAVAILABLE" as const, symbol, reason: failures.join(" ") };
   }));
+}
+
+async function loadSeries(
+  source: BenchmarkAdjustedPriceSource,
+  security: SecurityIdentifier,
+  dates: readonly string[],
+): Promise<BenchmarkSeriesPoint[] | undefined> {
+  try {
+    const observations = await Promise.all(
+      dates.map((date) => source.getLatestOnOrBefore(security, date)),
+    );
+    const series: BenchmarkSeriesPoint[] = [];
+    for (const [index, observation] of observations.entries()) {
+      if (!validAdjustedClose(observation, security, dates[index])) return undefined;
+      series.push({ date: dates[index], adjustedCloseUsd: observation.adjustedCloseUsd });
+    }
+    return series;
+  } catch {
+    // The headline return is still valid; only the comparison line is omitted.
+    return undefined;
+  }
 }

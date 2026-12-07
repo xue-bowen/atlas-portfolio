@@ -1,0 +1,95 @@
+import type { LedgerEvent } from "./ledger";
+
+export interface ValuationIssueLike {
+  date: string;
+  kind: string;
+  symbol?: string;
+  message: string;
+}
+
+export interface ValuationIssueGroup {
+  kind: string;
+  symbol?: string;
+  dateCount: number;
+  firstDate: string;
+  lastDate: string;
+  message: string;
+}
+
+/** Collapses per-date issues into one row per kind+symbol, worst first. */
+export function groupValuationIssues(
+  issues: readonly ValuationIssueLike[],
+): ValuationIssueGroup[] {
+  const groups = new Map<string, ValuationIssueGroup & { dates: Set<string> }>();
+  for (const issue of issues) {
+    const key = `${issue.kind}:${issue.symbol?.toUpperCase() ?? ""}`;
+    const group = groups.get(key);
+    if (!group) {
+      groups.set(key, {
+        kind: issue.kind,
+        ...(issue.symbol ? { symbol: issue.symbol } : {}),
+        dateCount: 1,
+        firstDate: issue.date,
+        lastDate: issue.date,
+        message: issue.message,
+        dates: new Set([issue.date]),
+      });
+      continue;
+    }
+    group.dates.add(issue.date);
+    group.dateCount = group.dates.size;
+    if (issue.date < group.firstDate) group.firstDate = issue.date;
+    if (issue.date > group.lastDate) group.lastDate = issue.date;
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      kind: group.kind,
+      ...(group.symbol ? { symbol: group.symbol } : {}),
+      dateCount: group.dateCount,
+      firstDate: group.firstDate,
+      lastDate: group.lastDate,
+      message: group.message,
+    }))
+    .sort((left, right) =>
+      right.dateCount - left.dateCount ||
+      left.kind.localeCompare(right.kind) ||
+      (left.symbol ?? "").localeCompare(right.symbol ?? ""));
+}
+
+const EXTERNAL_FLOW_TYPES = new Set<LedgerEvent["type"]>([
+  "CNY_DEPOSIT",
+  "CNY_WITHDRAWAL",
+  "IN_KIND_CONTRIBUTION",
+]);
+
+/**
+ * Picks the dates to plot when some could not be valued. A failed date
+ * without external flows can be skipped (the TWR period simply spans it),
+ * but a failed flow date breaks the series because its flow would be lost.
+ * Returns the longest such run (latest on ties) with at least two dates.
+ */
+export function selectValuedDateRange(
+  orderedDates: readonly string[],
+  failedDates: ReadonlySet<string>,
+  events: readonly LedgerEvent[],
+): string[] {
+  const flowDates = new Set(
+    events.filter((event) => EXTERNAL_FLOW_TYPES.has(event.type)).map((event) => event.occurredAt),
+  );
+  const segments: string[][] = [];
+  let current: string[] = [];
+  for (const date of orderedDates) {
+    if (!failedDates.has(date)) {
+      current.push(date);
+    } else if (flowDates.has(date)) {
+      segments.push(current);
+      current = [];
+    }
+  }
+  segments.push(current);
+  let best: string[] = [];
+  for (const segment of segments) {
+    if (segment.length >= 2 && segment.length >= best.length) best = segment;
+  }
+  return best;
+}
