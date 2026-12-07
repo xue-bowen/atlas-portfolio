@@ -172,3 +172,55 @@ describe("loadHistoricalValuationInputs", () => {
     await expect(loadHistoricalValuationInputs(events, [], [], fxSource, quoteSource)).resolves.toEqual({ status: "READY", inputs: [] });
   });
 });
+
+describe("loadHistoricalValuationInputs concurrency and partial results", () => {
+  const fxSource = (log: string[], delayMs = 2): HistoricalFxSource => ({
+    async getFxRate(request) {
+      log.push(request.date!);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return { rate: rate("USD", request.date!) };
+    },
+  });
+
+  it("values dates with bounded concurrency and reports progress", async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const progress: string[] = [];
+    const dates = Array.from({ length: 12 }, (_, index) => `2026-02-${String(index + 1).padStart(2, "0")}`);
+    const result = await loadHistoricalValuationInputs(
+      [events[0]],
+      dates,
+      [],
+      {
+        async getFxRate(request) {
+          inFlight += 1;
+          peak = Math.max(peak, inFlight);
+          await new Promise((resolve) => setTimeout(resolve, 3));
+          inFlight -= 1;
+          return { rate: rate("USD", request.date!) };
+        },
+      },
+      { async getSecurityQuote() { throw new Error("No holdings expected."); } },
+      { concurrency: 3, onProgress: (done, total) => progress.push(`${done}/${total}`) },
+    );
+    expect(result.status).toBe("READY");
+    expect(result.inputs.map((input) => input.date)).toEqual(dates);
+    expect(peak).toBe(3);
+    expect(progress.at(-1)).toBe("12/12");
+    expect(progress).toHaveLength(12);
+  });
+
+  it("returns the valued dates alongside issues", async () => {
+    const result = await loadHistoricalValuationInputs(
+      events,
+      ["2026-01-02", "2026-01-03", "2026-01-04"],
+      [],
+      fxSource([]),
+      { async getSecurityQuote() { throw new Error("unused"); } },
+    );
+    expect(result.status).toBe("UNAVAILABLE");
+    if (result.status !== "UNAVAILABLE") return;
+    expect(result.issues.map((issue) => `${issue.date}:${issue.kind}`)).toEqual(["2026-01-03:SECURITY_PROFILE"]);
+    expect(result.inputs.map((input) => input.date)).toEqual(["2026-01-02", "2026-01-04"]);
+  });
+});
