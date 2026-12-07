@@ -1,0 +1,119 @@
+# Atlas Portfolio
+
+[English README](README.md)
+
+Atlas Portfolio 是一个浏览器本地运行的多币种投资组合账本。它记录人民币入金、换汇、美元证券交易、股息和费用，并计算持仓成本、已实现损益、人民币组合价值、XIRR、美元 TWR，以及在具备调整后收盘价时与 IVV、QQQ 的回报比较。
+
+应用没有账户或云端账本；每个浏览器来源（协议、域名、端口）各自保存数据。公开站点位于 [GitHub Pages 上的 Atlas Portfolio](https://xue-bowen.github.io/atlas-portfolio/)。首次打开显示匿名演示账本，开始记录前请点击 **Start with an empty personal ledger**。
+
+源码仓库已公开：https://github.com/xue-bowen/atlas-portfolio 。
+
+## 功能
+
+- 人民币入金与出金、人民币兑美元与美元兑人民币换汇、美元证券买卖、现金股息与股息再投资、美元/港币/人民币税后利息、美元费用、支付返现直接到股，以及手工录入的拆股或并股。
+- 以移动平均美元成本计算持仓，以及已实现美元损益、人民币/美元/港币现金余额，并根据已保存的证券资料估值。
+- 收益摘要：人民币净资产、净投入、人民币累计损益、人民币年化 XIRR（ACTUAL/365），以及美元时间加权收益（TWR）。
+- **Historical portfolio performance** 中的增长折线图会在账本和证券资料就绪后自动计算，展示人民币组合价值与美元 TWR；在具备调整后收盘价时也会画出 IVV、QQQ 对比线。**Recalculate** 可重新计算。最近一次结果会留在浏览器中，刷新后图还在；账本若已改动，会显示 **Stale** 并在后台更新。部分日期无法估值时，会先画出可用的最长区间并标注 **Partial history**，问题按类型和证券合并提示，而不是按日期逐条列出。
+- **USD cash transaction history** 与 **Personal ledger** 默认最新的在最上面，每次显示 20 条，提供 **Show 20 more**、**Show all**、**Show fewer**，以及 **Month** 筛选。美元流水余额仍按时间顺序计算。
+- 新增、编辑、删除或完整导入都会按日期重新排序，并在保存前校验整条时间线。同一天的事件保持原有顺序。
+- 备份与合并工具见下文。
+
+## 公开站点
+
+公开站点是 https://xue-bowen.github.io/atlas-portfolio/ ，不需要登录。账本仍然只存在该浏览器来源中。
+
+另外还有一个单独的 [ChatGPT Sites 私有试用版](https://atlas-portfolio.schneider200con.chatgpt.site/)，需要有权限的 ChatGPT 账号登录。该托管不会把账本存到云端。
+
+GitHub Pages 只会在手动触发工作流后更新；向仓库推送代码不会自动发布。改动合并到 `main` 后，线上站点会保持上一版构建，直到有人再次运行该工作流。
+
+## 隐私与本地存储
+
+Atlas 没有应用内登录、云端账本或分析服务。计算在浏览器中完成。
+
+- 交易记录保存在 IndexedDB。
+- 证券资料和一次性迁移标记使用 localStorage。
+- 行情缓存使用单独的 IndexedDB 数据库。
+- 最近一次历史收益计算结果会留在 localStorage 中，以便刷新后重新显示图表。它不包含在 JSON 备份里，也不会被发送到服务器。
+
+清除站点数据、使用隐私浏览窗口、更换浏览器或设备，或切换来源，都不会自动迁移账本。若要在另一个来源继续使用，需要自己导出并导入 JSON 备份。在默认的 `xue-bowen.github.io` 域名下，同一主机上的其他 Pages 项目会共享同一个浏览器来源，因此也会共享同一份存储。
+
+[隐私与网络请求说明](docs/PRIVACY.md)列出了存储位置和第三方行情服务。
+
+## 数据来源
+
+行情优先使用本地缓存，其次在已配置中转时尝试 Yahoo Finance，最后回退东方财富。估值汇率来自 Frankfurter（`api.frankfurter.dev`）。
+
+IVV 与 QQQ 比较使用**分红及拆股调整后收盘价**，优先使用本地已有的完整调整数据，其次尝试配置的 Yahoo Finance，最后使用东方财富前复权日线；起止值保持同一来源。缺少调整值时显示不可用，不以未复权价格代替。
+
+本地 `npm run dev` 已启用 Yahoo Finance 日线请求桥，失败时回退东方财富和现有缓存。静态站可通过构建变量 `VITE_YAHOO_BRIDGE_URL` 使用已部署的 Cloudflare 中转。公开 Pages 构建已配置为 `https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`。未配置中转或 Yahoo 请求失败时，仍可使用东方财富自动行情与基准，以及已有缓存。
+
+行情和汇率仅供参考；缺少所需数据时，应用会显示不可计算，而不是填入零。CSV 解析、存储与历史估值接入已完成，但浏览器行情导入界面仍暂缓。详见[行情 CSV 说明](docs/MARKET_PRICE_CSV.md)、[收益口径](docs/PERFORMANCE_METRICS.md)和[Yahoo 接入说明](docs/YAHOO_FINANCE.md)。
+
+## 备份与恢复
+
+在 **Settings → Local backup** 中：
+
+- **Export JSON backup** 会下载本地交易记录和证券资料，不包含行情缓存或已保存的图表结果。
+- **Import JSON backup** 会完整替换当前账本与证券资料。
+- **Merge transactions** 可预览并合并 Atlas JSON 备份、原始事件数组或[通用 CSV](docs/CSV_IMPORT.md)。相同 ID 的同一事件会跳过，冲突或无效时间线会被拒绝。合并文件中的证券资料不会被合并。
+
+大量补录前请先导出备份。仓库只能包含源码、匿名示例和文档；请勿提交真实交易、账户号码、券商报表、API 密钥或个人备份。
+
+## 本地运行
+
+需要 Node.js 20.19+ 或 22.12+、npm，以及现代浏览器。
+
+```bash
+git clone https://github.com/xue-bowen/atlas-portfolio.git
+cd atlas-portfolio/web
+npm ci
+npm run dev
+```
+
+打开终端显示的本地地址。
+
+## 测试
+
+在 `web` 目录下：
+
+- `npm test` 运行 Vitest 测试（计算、导入、列表分页和历史收益）。
+- `npm run lint` 检查 Web 应用和 Yahoo Worker 的代码。
+- `npm run build` 生成静态站点。
+- `npm run build:pages` 生成同样的站点，并使用 GitHub Pages 所需的 `/atlas-portfolio/` 路径前缀。
+
+`npm test`、`npm run lint` 以及两个构建命令也会覆盖 Worker 的测试、检查和 TypeScript 校验，无需再单独安装一份依赖。
+
+## 部署
+
+GitHub Pages 由需手动触发的工作流 **Deploy Atlas Portfolio to GitHub Pages**（`.github/workflows/pages.yml`）发布。推送代码不会部署。该工作流只从 `main` 运行：在 `web` 中安装依赖，执行 `npm test` 和 `npm run lint`，再用 `npm run build:pages` 构建；若已配置仓库 Actions 变量 `VITE_YAHOO_BRIDGE_URL`，构建时会注入该地址。
+
+之后若要发布更新，在 **Actions → Deploy Atlas Portfolio to GitHub Pages** 中从 `main` 运行该工作流，并确认部署地址。托管步骤和可选的 Cloudflare Worker 说明见[部署文档](docs/DEPLOYMENT.md)。
+
+Yahoo Worker 位于 `workers/yahoo-chart`，公开地址为 `https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`。它不是 Yahoo 登录或 API 密钥，只会转发经过校验的证券代码以获取日线历史。来源限制和验证状态见[接入说明](docs/YAHOO_FINANCE.md)。
+
+## 限制
+
+- 本项目按非商业原型继续开发。样例验证不代表所有持仓和历史范围均已覆盖。
+- 成本法为移动平均美元成本，尚未实现 FIFO 或指定批次。
+- 已支持手工录入拆股和并股，其他公司行动暂不支持。
+- 回报比较基准目前只有 IVV 和 QQQ。
+- 浏览器行情 CSV 导入界面仍暂缓。
+- Yahoo 可用性可能因网络而异。部署说明中，托管站点上的实际 Yahoo 验收仍待完成。
+- 第三方行情、汇率和外部网站内容不属于本项目许可证授权范围。
+
+## 文档
+
+- [隐私与本地数据](docs/PRIVACY.md)
+- [部署说明](docs/DEPLOYMENT.md)
+- [Yahoo Finance 接入](docs/YAHOO_FINANCE.md)
+- [收益口径](docs/PERFORMANCE_METRICS.md)
+- [通用 CSV 交易导入](docs/CSV_IMPORT.md)
+- [行情 CSV 说明](docs/MARKET_PRICE_CSV.md)
+- [拆股说明](docs/STOCK_SPLITS.md)
+- [发布检查](docs/RELEASE_CHECK.md)
+- [项目状态](docs/PROJECT_STATUS.md)
+- [开发方案](docs/DEVELOPMENT_PLAN.md)
+
+## 许可证
+
+项目源码采用 [MIT License](LICENSE)。第三方行情、汇率和外部网站内容不属于本项目许可证授权范围。
