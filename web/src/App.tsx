@@ -11,6 +11,8 @@ import { CnyNavChart } from "./components/CnyNavChart";
 import { TransactionEditor } from "./components/TransactionEditor";
 import { StockSplitForm } from "./components/StockSplitForm";
 import { UsdTwrChart } from "./components/UsdTwrChart";
+import { UsdCashHistoryTable } from "./components/UsdCashHistoryTable";
+import { LedgerEventList } from "./components/LedgerEventList";
 import {
   loadBenchmarkAdjustedReturns,
   type BenchmarkAdjustedReturn,
@@ -3986,44 +3988,11 @@ export default function App() {
       {usdCashHistory.length === 0 ? (
         <p>No USD cash movements recorded yet.</p>
       ) : (
-        <div className="cash-history-table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Type</th>
-                <th>Description</th>
-                <th>Inflow</th>
-                <th>Outflow</th>
-                <th>Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {usdCashHistory.map((transaction) => (
-                <tr key={transaction.id}>
-                  <td>{transaction.occurredAt}</td>
-                  <td>{transaction.eventType}</td>
-                  <td>{transaction.description}</td>
-                  <td>
-                    {transaction.inflowUsd > 0
-                      ? usd.format(transaction.inflowUsd)
-                      : "—"}
-                  </td>
-                  <td>
-                    {transaction.outflowUsd > 0
-                      ? usd.format(transaction.outflowUsd)
-                      : "—"}
-                  </td>
-                  <td>{usd.format(transaction.balanceUsd)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <UsdCashHistoryTable transactions={usdCashHistory} formatUsd={(value) => usd.format(value)} />
       )}
 
       {isPersonalLedger && (
-        <section className="security-profile-panel">
+        <section className="security-profile-panel" id="security-profiles">
           <h2>Security profiles</h2>
           <p>
             Map every security held now or in the past to its market-data
@@ -4291,29 +4260,16 @@ export default function App() {
         {ledger.length === 0 ? (
           <p>No transactions recorded yet.</p>
         ) : (
-          <ol className="ledger-list">
-            {ledger.map((event) => (
-              <li key={event.id}>
-                {isPersonalLedger ? (
-                  <button
-                    type="button"
-                    className="ledger-event-button"
-                    aria-pressed={selectedLedgerEventId === event.id}
-                    onClick={() => {
-                      setEditingEventId(null);
-                      setSelectedLedgerEventId(event.id);
-                    }}
-                  >
-                    <strong>{event.occurredAt}</strong> — {describeEvent(event)}
-                  </button>
-                ) : (
-                  <>
-                    <strong>{event.occurredAt}</strong> — {describeEvent(event)}
-                  </>
-                )}
-              </li>
-            ))}
-          </ol>
+          <LedgerEventList
+            events={ledger}
+            describe={describeEvent}
+            selectable={isPersonalLedger}
+            selectedEventId={selectedLedgerEventId}
+            onSelect={(eventId) => {
+              setEditingEventId(null);
+              setSelectedLedgerEventId(eventId);
+            }}
+          />
         )}
 
         {isPersonalLedger && selectedLedgerEvent && (
