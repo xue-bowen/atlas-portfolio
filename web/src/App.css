@@ -210,10 +210,64 @@
   bottom: 0;
   left: max(0px, calc(50% - 563px));
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   width: 220px;
   padding: 28px 20px;
   background: var(--bg);
   border-right: 1px solid var(--border);
+}
+
+.language-toggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.language-toggle button {
+  padding: 6px 14px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--text);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.language-toggle button + button {
+  border-left: 1px solid var(--border);
+}
+
+.language-toggle button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--text-h);
+  background: var(--accent-bg);
+}
+
+.language-toggle button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.language-toggle-sidebar {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.language-toggle-settings {
+  margin: 4px 0 20px;
+}
+
+.language-toggle-corner {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.ledger-load-screen {
+  position: relative;
 }
 
 .sidebar-brand {
@@ -1121,6 +1175,22 @@
     text-decoration: none;
     background: transparent;
     border: 0;
+  }
+
+  .mobile-more-navigation .language-toggle {
+    margin: 6px 12px 4px;
+    justify-self: start;
+  }
+
+  .mobile-more-navigation .language-toggle button {
+    padding: 6px 14px;
+    color: var(--text);
+    text-align: center;
+  }
+
+  .mobile-more-navigation .language-toggle button[aria-pressed="true"] {
+    color: var(--text-h);
+    background: var(--accent-bg);
   }
 
   .portfolio-valuation-grid,

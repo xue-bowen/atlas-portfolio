@@ -76,6 +76,9 @@ import { removeLedgerEvent } from "./domain/removeLedgerEvent";
 import { previewLedgerMerge, type LedgerMergePreview } from "./domain/previewLedgerMerge";
 import { completedUsCloseDate } from "./domain/completedUsCloseDate";
 import { addStockSplitEvent } from "./domain/addStockSplitEvent";
+import { LanguageToggle } from "./components/LanguageToggle";
+import { NavLinks } from "./components/navigation";
+import { useI18n } from "./i18n/useI18n";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -382,6 +385,7 @@ function describeEvent(event: LedgerEvent): string {
 }
 
 export default function App() {
+  const { t } = useI18n();
   const [ledger, setLedger] = useState<LedgerEvent[]>([]);
   const [isPersonalLedger, setIsPersonalLedger] = useState(false);
   const [ledgerLoadState, setLedgerLoadState] = useState<
@@ -1884,16 +1888,17 @@ export default function App() {
   if (ledgerLoadState.status !== "READY") {
     return (
       <main className="app-shell ledger-load-screen">
-        <h1>Atlas Portfolio</h1>
+        <LanguageToggle className="language-toggle-corner" />
+        <h1>{t("app.name")}</h1>
         {ledgerLoadState.status === "LOADING" ? (
-          <p role="status">Loading your local ledger…</p>
+          <p role="status">{t("app.loadingLedger")}</p>
         ) : (
           <section role="alert">
-            <h2>Local ledger needs recovery</h2>
+            <h2>{t("recovery.title")}</h2>
             <p>{ledgerLoadState.message}</p>
-            <p>The existing browser data has not been replaced.</p>
+            <p>{t("recovery.notReplaced")}</p>
             <label>
-              Restore a valid Atlas JSON backup
+              {t("recovery.restoreBackup")}
               <input type="file" accept="application/json,.json" onChange={importLedgerBackup} />
             </label>
             {message && <p>{message}</p>}
@@ -1905,32 +1910,37 @@ export default function App() {
 
   return (
     <main className="app-shell">
-      <aside className="desktop-sidebar" aria-label="Primary navigation">
+      <aside className="desktop-sidebar" aria-label={t("nav.primary")}>
         <a className="sidebar-brand" href="#dashboard">
-          Atlas Portfolio
+          {t("app.name")}
         </a>
         <button
           className="global-add-transaction"
           type="button"
           onClick={openTransactionEntry}
         >
-          Add transaction
+          {t("nav.addTransaction")}
         </button>
         <nav>
-          <a href="#dashboard">Dashboard</a>
-          <a href="#portfolio">Portfolio</a>
-          <a href="#transactions">Transactions</a>
-          <a href="#cash">Cash</a>
-          <a href="#performance">Performance</a>
-          <a href="#market-data">Market Data</a>
-          <a href="#settings">Settings</a>
+          <NavLinks
+            ids={[
+              "dashboard",
+              "portfolio",
+              "transactions",
+              "cash",
+              "performance",
+              "market-data",
+              "settings",
+            ]}
+          />
         </nav>
+        <LanguageToggle className="language-toggle-sidebar" />
       </aside>
 
       <div className="app-content">
         <header id="dashboard" className="dashboard-header page-section">
-          <p className="section-eyebrow">Dashboard</p>
-          <h1>Atlas Portfolio</h1>
+          <p className="section-eyebrow">{t("nav.dashboard")}</p>
+          <h1>{t("app.name")}</h1>
           <p>
             {isPersonalLedger
               ? "Personal ledger saved only in this browser."
@@ -1943,7 +1953,7 @@ export default function App() {
           className="transaction-workspace page-section"
         >
           <div className="page-section-heading">
-            <p className="section-eyebrow">Transactions</p>
+            <p className="section-eyebrow">{t("nav.transactions")}</p>
             <h2>Add transaction</h2>
             <p>
               Choose a transaction type, enter its details, preview the ledger
@@ -3388,7 +3398,10 @@ export default function App() {
         </section>
 
       <section id="settings" className="page-section">
-        <p className="section-eyebrow">Settings</p>
+        <p className="section-eyebrow">{t("nav.settings")}</p>
+        <h2>{t("language.heading")}</h2>
+        <p>{t("language.description")}</p>
+        <LanguageToggle className="language-toggle-settings" />
         <h2>Local backup</h2>
         <p>
           Export before entering more history. Imported files replace the
@@ -3461,7 +3474,7 @@ export default function App() {
       </section>
 
       <section id="cash" className="page-section">
-        <p className="section-eyebrow">Cash</p>
+        <p className="section-eyebrow">{t("nav.cash")}</p>
         <h2>Current balances</h2>
         <ul>
           <li>CNY cash: {cny.format(balances.cnyCash)}</li>
@@ -3737,7 +3750,7 @@ export default function App() {
 
       <section id="performance" className="page-section performance-panel">
         <div className="page-section-heading">
-          <p className="section-eyebrow">Performance</p>
+          <p className="section-eyebrow">{t("nav.performance")}</p>
           <h2>CNY portfolio performance</h2>
           <p>
             Current wealth, outside funding, total profit or loss, and the
@@ -4318,42 +4331,26 @@ export default function App() {
         )}
       </section>
 
-        <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-          <a href="#dashboard">Dashboard</a>
-          <a href="#portfolio">Portfolio</a>
-          <a href="#transactions">Transactions</a>
-          <a href="#cash">Cash</a>
+        <nav className="mobile-bottom-nav" aria-label={t("nav.mobile")}>
+          <NavLinks ids={["dashboard", "portfolio", "transactions", "cash"]} />
           <button
             type="button"
             aria-expanded={isMoreNavigationOpen}
             aria-controls="mobile-more-navigation"
             onClick={() => setIsMoreNavigationOpen((isOpen) => !isOpen)}
           >
-            More
+            {t("nav.more")}
           </button>
           {isMoreNavigationOpen && (
             <div id="mobile-more-navigation" className="mobile-more-navigation">
-              <a
-                href="#performance"
-                onClick={() => setIsMoreNavigationOpen(false)}
-              >
-                Performance
-              </a>
-              <a
-                href="#market-data"
-                onClick={() => setIsMoreNavigationOpen(false)}
-              >
-                Market Data
-              </a>
-              <a
-                href="#settings"
-                onClick={() => setIsMoreNavigationOpen(false)}
-              >
-                Settings
-              </a>
+              <NavLinks
+                ids={["performance", "market-data", "settings"]}
+                onNavigate={() => setIsMoreNavigationOpen(false)}
+              />
               <button type="button" onClick={openTransactionEntry}>
-                Add transaction
+                {t("nav.addTransaction")}
               </button>
+              <LanguageToggle className="language-toggle-more" />
             </div>
           )}
         </nav>
