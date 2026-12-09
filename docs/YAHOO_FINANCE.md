@@ -1,6 +1,6 @@
 # Yahoo Finance daily-price adapter
 
-Updated: 2026-11-24.
+Updated: 2026-11-30.
 
 ## Current hosted bridge
 
@@ -17,24 +17,32 @@ must not be assumed for the separately deployed service. Its deployment/source
 version has not been independently reconciled with the repository template.
 
 On 2026-11-24 both Sites and Pages builds succeeded with this endpoint set.
-The private Sites update was published successfully; Yahoo is tried first,
-Eastmoney remains the fallback, and Frankfurter remains the FX service.
-Pages has not been dispatched. An unset build variable still selects the
-static Eastmoney path.
+The private Sites update was published successfully and includes this Worker
+URL, as recorded in `e4d93c0`; Yahoo is tried first, Eastmoney remains the
+fallback, and Frankfurter remains the FX service. The repository Actions
+variable `VITE_YAHOO_BRIDGE_URL` remains set to the same URL. On 2026-11-30
+GitHub Pages was enabled with GitHub Actions as the source, and the manual
+workflow succeeded on `main` at `0362cca`, injecting that variable.
+The live site is https://xue-bowen.github.io/atlas-portfolio/. An unset
+build variable still selects the static Eastmoney path.
 
-Independent requests from this execution host used allowed Origin headers but
-timed out before receiving HTTP, including an unsandboxed read-only check.
-Browser control was also unavailable. These environment limits neither
-confirm nor refute the reported remote success. The hosted application's
-actual Yahoo source labels, adjusted benchmark results, desktop/mobile
-behavior, and backup/restore still need checking on the newly deployed version
-before opening its audience. Earlier live observations below remain dated
-historical evidence. See [the exact deployment](DEPLOYMENT.md).
+On 2026-11-30 a read-only request with Origin `https://xue-bowen.github.io`
+and symbol IVV returned HTTP 200 with complete daily history and the expected
+CORS header. Requests without an allowed Origin returned 403. In-app Yahoo
+QA on the hosted Sites trial is still pending and remains the product gate:
+source labels, holdings and adjusted IVV/QQQ quotes, current and historical
+FX, Eastmoney fallback, desktop and mobile layouts, and export/restore.
+The GitHub repository is public at
+https://github.com/xue-bowen/atlas-portfolio,
+and the public Pages site is live at
+https://xue-bowen.github.io/atlas-portfolio/.
+Earlier live observations below remain dated historical evidence. See
+[the exact deployment](DEPLOYMENT.md).
 
 The owner approved Google/Yahoo Finance and other technically usable free
 sources for this non-commercial prototype. Continue implementation on that
-basis. Complete market data is still required before public release; the
-browser market-price CSV import control remains deferred.
+basis. In-app Yahoo QA on the hosted sites is still pending; the browser
+market-price CSV import control remains deferred.
 
 ## Local use
 
