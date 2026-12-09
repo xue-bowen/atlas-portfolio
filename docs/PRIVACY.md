@@ -9,6 +9,10 @@ returns derived from the ledger) is kept in localStorage under
 `atlas-portfolio.historical-performance.v1` with a hash of its inputs, so the
 charts appear immediately after a reload. It is not part of the JSON backup,
 is never sent anywhere, and is rebuilt automatically; clearing it is safe.
+The interface language (English or Simplified Chinese) is kept in localStorage
+under `atlas-portfolio.ui-language.v1` only after you press the language toggle.
+It is a display preference only: it is not part of the ledger or JSON backup and
+is never sent anywhere.
 The app does not send a complete ledger or JSON/CSV import file to its host.
 
 The private trial is served through Sites at
