@@ -5,6 +5,8 @@ import type {
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "../domain/ledger";
 import { mapWithConcurrency } from "./mapWithConcurrency";
+import { calculateOptionsValuation } from "../domain/options/calculateOptionsValuation";
+import type { OptionMark } from "../domain/options/optionMarks";
 import {
   isCalendarDate,
   type FxRate,
@@ -23,7 +25,7 @@ export interface HistoricalQuoteSource {
 
 export interface HistoricalValuationIssue {
   date: string;
-  kind: "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE";
+  kind: "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE" | "OPTION_MARK";
   symbol?: string;
   message: string;
 }
@@ -42,6 +44,8 @@ export interface HistoricalValuationLoadOptions {
   concurrency?: number;
   onProgress?: (completedDates: number, totalDates: number) => void;
   signal?: AbortSignal;
+  /** Manual option marks (R1). Only used on dates with open option contracts. */
+  optionMarks?: readonly OptionMark[];
 }
 
 function errorMessage(error: unknown): string {
@@ -155,6 +159,20 @@ export async function loadHistoricalValuationInputs(
       }
     }
 
+    // Underlyings of open options: their closes give intrinsic values. A
+    // missing profile or close is not an issue by itself, only when an option
+    // then has no mark at all.
+    const optionUnderlyingMappings: PositionSecurityMapping[] = [];
+    const mappedSymbols = new Set(mappings.map((mapping) => mapping.positionSymbol.toUpperCase()));
+    for (const option of balances.optionPositions) {
+      const symbol = option.contract.underlying.toUpperCase();
+      const profile = profileBySymbol.get(symbol);
+      if (profile && !mappedSymbols.has(symbol)) {
+        mappedSymbols.add(symbol);
+        optionUnderlyingMappings.push(profile);
+      }
+    }
+
     const rateRequests = [
       { baseCurrency: "USD" as const, kind: "USD_CNY" as const },
       ...(balances.hkdCash !== 0
@@ -171,6 +189,11 @@ export async function loadHistoricalValuationInputs(
     );
     const quoteResults = await Promise.allSettled(
       mappings.map((mapping) =>
+        quoteSource.getSecurityQuote({ security: mapping.security, date }),
+      ),
+    );
+    const underlyingResults = await Promise.allSettled(
+      optionUnderlyingMappings.map((mapping) =>
         quoteSource.getSecurityQuote({ security: mapping.security, date }),
       ),
     );
@@ -222,13 +245,48 @@ export async function loadHistoricalValuationInputs(
       securityQuotes.push(result.value.quote);
     });
 
+    const valuationMappings = [...mappings];
+    underlyingResults.forEach((result, index) => {
+      const mapping = optionUnderlyingMappings[index];
+      if (result.status === "fulfilled" && validQuote(result.value.quote, mapping, date)) {
+        valuationMappings.push(mapping);
+        securityQuotes.push(result.value.quote);
+      }
+    });
+
+    let optionMarks: OptionMark[] | undefined;
+    if (balances.optionPositions.length > 0) {
+      optionMarks = [...(options.optionMarks ?? [])];
+      const optionsValuation = calculateOptionsValuation({
+        optionPositions: balances.optionPositions,
+        stockPositions: balances.positions,
+        usdCash: balances.usdCash,
+        date,
+        ledger: eventsThroughDate,
+        marks: optionMarks,
+        securityMappings: valuationMappings,
+        securityQuotes,
+      });
+      for (const position of optionsValuation.positions) {
+        if (position.mark.source === "MISSING") {
+          issues.push({
+            date,
+            kind: "OPTION_MARK",
+            symbol: position.occSymbol,
+            message: `No mark for option ${position.occSymbol} on ${date}.`,
+          });
+        }
+      }
+    }
+
     return {
       input: {
         date,
-        securityMappings: mappings,
+        securityMappings: valuationMappings,
         securityQuotes,
         usdCnyRate,
         hkdCnyRate,
+        ...(optionMarks ? { optionMarks } : {}),
       },
       issues,
     };

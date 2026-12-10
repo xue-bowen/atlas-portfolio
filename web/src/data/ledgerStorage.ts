@@ -5,13 +5,26 @@ import { sortLedgerEventsChronologically } from "../domain/sortLedgerEvents";
 import { validateLedgerTimeline } from "../domain/validateLedgerTimeline";
 import { parseSecurityProfiles } from "./securityProfileStorage";
 import { isValidStockSplitRatio } from "../domain/stockSplit";
+import { isOptionEvent } from "../domain/ledger";
+import {
+  isOptionRight,
+  isValidContractCount,
+  isValidMultiplier,
+  isValidStrike,
+  isValidUnderlying,
+} from "../domain/options/optionContract";
+import { isOptionMark, marksForLedger, type OptionMark } from "../domain/options/optionMarks";
+import { isCalendarDate } from "../domain/marketData";
 
 export const LEGACY_LEDGER_STORAGE_KEY = "atlas-portfolio-ledger";
 export const LEGACY_PERSONAL_LEDGER_KEY = "atlas-portfolio-personal-ledger-initialized";
 const STORAGE_KEY = LEGACY_LEDGER_STORAGE_KEY;
 const PERSONAL_LEDGER_KEY = LEGACY_PERSONAL_LEDGER_KEY;
 const BACKUP_APP_NAME = "atlas-portfolio";
+/** Written while the ledger has no option events: identical to backups before options existed. */
 const BACKUP_SCHEMA_VERSION = 3;
+/** Written once the ledger contains an option event; adds option events and `optionMarks`. */
+export const OPTIONS_BACKUP_SCHEMA_VERSION = 4;
 
 interface PortfolioBackup {
   app: typeof BACKUP_APP_NAME;
@@ -21,9 +34,20 @@ interface PortfolioBackup {
   securityProfiles: PositionSecurityMapping[];
 }
 
+interface OptionsPortfolioBackup {
+  app: typeof BACKUP_APP_NAME;
+  schemaVersion: typeof OPTIONS_BACKUP_SCHEMA_VERSION;
+  exportedAt: string;
+  ledger: LedgerEvent[];
+  securityProfiles: PositionSecurityMapping[];
+  optionMarks: OptionMark[];
+}
+
 export interface PortfolioBackupData {
   ledger: LedgerEvent[];
   securityProfiles: PositionSecurityMapping[];
+  /** Present only for schema v4 backups. */
+  optionMarks?: OptionMark[];
 }
 
 type UnknownRecord = Record<string, unknown>;
@@ -120,9 +144,50 @@ function isLedgerEvent(value: unknown): value is LedgerEvent {
           value.category === "OTHER")
       );
 
+    case "OPTION_TRADE":
+      return (
+        hasOptionContractFields(value) &&
+        (value.action === "BUY_TO_OPEN" ||
+          value.action === "SELL_TO_OPEN" ||
+          value.action === "BUY_TO_CLOSE" ||
+          value.action === "SELL_TO_CLOSE") &&
+        isValidContractCount(value.contracts) &&
+        isPositiveNumber(value.premiumUsd) &&
+        isNonNegativeNumber(value.feeUsd)
+      );
+
+    case "OPTION_EXPIRATION":
+      return hasOptionContractFields(value) && isValidContractCount(value.contracts);
+
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT":
+      return (
+        hasOptionContractFields(value) &&
+        isValidContractCount(value.contracts) &&
+        isNonNegativeNumber(value.feeUsd)
+      );
+
     default:
       return false;
   }
+}
+
+function hasOptionContractFields(value: UnknownRecord): boolean {
+  return (
+    isValidUnderlying(value.underlying) &&
+    value.underlying === value.underlying.trim().toUpperCase() &&
+    isString(value.expiry) &&
+    isCalendarDate(value.expiry) &&
+    isValidStrike(value.strike) &&
+    isOptionRight(value.right) &&
+    isValidMultiplier(value.multiplier)
+  );
+}
+
+function hasOptionData(ledger: unknown[]): boolean {
+  return ledger.some(
+    (event) => isRecord(event) && typeof event.type === "string" && event.type.startsWith("OPTION_"),
+  );
 }
 
 function parseBackupData(
@@ -137,6 +202,21 @@ function parseBackupData(
     parsedBackup.app === BACKUP_APP_NAME &&
     Array.isArray(parsedBackup.ledger)
   ) {
+    if (parsedBackup.schemaVersion === OPTIONS_BACKUP_SCHEMA_VERSION) {
+      const marks = parsedBackup.optionMarks ?? [];
+      if (!Array.isArray(marks) || !marks.every(isOptionMark)) return undefined;
+      return {
+        ledger: parsedBackup.ledger,
+        securityProfiles: parseSecurityProfiles(parsedBackup.securityProfiles),
+        optionMarks: marks,
+      };
+    }
+
+    // A v1–v3 file cannot contain options: such a file was not written by Atlas.
+    if (hasOptionData(parsedBackup.ledger) || "optionMarks" in parsedBackup) {
+      return undefined;
+    }
+
     if (parsedBackup.schemaVersion === 1) {
       return { ledger: parsedBackup.ledger, securityProfiles: [] };
     }
@@ -179,15 +259,34 @@ export function saveLedger(events: LedgerEvent[]): LedgerEvent[] {
   return orderedEvents;
 }
 
+/**
+ * Schema v3 while the ledger has no option events (byte-for-byte the format
+ * used before options existed); v4, with the marks of contracts in the
+ * ledger, once it has one.
+ */
 export function serializePortfolioBackup(
   events: LedgerEvent[],
   securityProfiles: PositionSecurityMapping[],
+  optionMarks: readonly OptionMark[] = [],
 ): string {
+  const ledger = sortLedgerEventsChronologically(events);
+  if (ledger.some(isOptionEvent)) {
+    const backup: OptionsPortfolioBackup = {
+      app: BACKUP_APP_NAME,
+      schemaVersion: OPTIONS_BACKUP_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      ledger,
+      securityProfiles: parseSecurityProfiles(securityProfiles),
+      optionMarks: marksForLedger(ledger, optionMarks),
+    };
+    return JSON.stringify(backup, null, 2);
+  }
+
   const backup: PortfolioBackup = {
     app: BACKUP_APP_NAME,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    ledger: sortLedgerEventsChronologically(events),
+    ledger,
     securityProfiles: parseSecurityProfiles(securityProfiles),
   };
 
