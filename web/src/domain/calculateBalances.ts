@@ -144,14 +144,14 @@ export function calculateBalances(
         const key = `${event.occurredAt}:${event.symbol}`;
         if (tradedDates.has(key)) throw new Error("A split must precede trades for that symbol on its effective date.");
         if (splitDates.has(key)) throw new Error("Only one split per symbol and effective date is supported.");
+        splitDates.add(key);
+        const position = positions.get(event.symbol);
         if ([...optionPositions.values()].some((option) => option.contract.underlying === event.symbol.trim().toUpperCase())) {
           throw new OptionLedgerError("options.errors.splitWithOpenOptions", {
             symbol: event.symbol,
             date: event.occurredAt,
           });
         }
-        splitDates.add(key);
-        const position = positions.get(event.symbol);
         if (!position || position.quantity <= 0) {
           throw new Error(`Cannot split ${event.symbol} on ${event.occurredAt}: no position held.`);
         }

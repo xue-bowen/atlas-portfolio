@@ -6,6 +6,7 @@ import { optionsEn } from "./options.en";
  * Placeholders are written `{name}` and must match in every language.
  */
 export const en = {
+  options: optionsEn,
   app: {
     name: "Atlas Portfolio",
     loadingLedger: "Loading your local ledger…",
@@ -34,7 +35,6 @@ export const en = {
     notReplaced: "The existing browser data has not been replaced.",
     restoreBackup: "Restore a valid Atlas JSON backup",
   },
-  options: optionsEn,
 };
 
 export type Messages = typeof en;
