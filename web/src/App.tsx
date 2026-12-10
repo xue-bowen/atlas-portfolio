@@ -78,6 +78,9 @@ import { completedUsCloseDate } from "./domain/completedUsCloseDate";
 import { addStockSplitEvent } from "./domain/addStockSplitEvent";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
+import { describeEvent } from "./components/describeEvent";
+import type { MessageKey } from "./i18n/messages";
+import { messageRef, type MessageRef } from "./i18n/translate";
 import { useI18n } from "./i18n/useI18n";
 
 const usd = new Intl.NumberFormat("en-US", {
@@ -263,68 +266,45 @@ type PendingLedgerMerge = {
   ignoredProfileCount: number;
 };
 
-function describeFxStatus(resolution: FxRateResolution): string {
-  const baseStatus =
+function describeFxStatus(resolution: FxRateResolution): MessageRef {
+  const status = messageRef(
     resolution.status === "PROVIDER_FRESH"
-      ? "Fresh from provider"
+      ? "dataStatus.providerFresh"
       : resolution.status === "CACHE_FRESH"
-        ? "Fresh cache"
-        : "Stale fallback";
+        ? "dataStatus.cacheFresh"
+        : "dataStatus.staleFallback",
+  );
 
   return resolution.refreshError
-    ? `${baseStatus} · refresh failed`
-    : baseStatus;
+    ? messageRef("dataStatus.refreshFailed", { status })
+    : status;
 }
 
 function describeSecurityQuoteStatus(
   resolution: SecurityQuoteResolution,
-): string {
-  const baseStatus =
+): MessageRef {
+  const status = messageRef(
     resolution.status === "PROVIDER_FRESH"
-      ? "Fresh from provider"
+      ? "dataStatus.providerFresh"
       : resolution.status === "CACHE_FRESH"
-        ? "Fresh cache"
-        : "Stale cache";
+        ? "dataStatus.cacheFresh"
+        : "dataStatus.staleCache",
+  );
 
   return resolution.refreshError
-    ? `${baseStatus} · refresh unavailable`
-    : baseStatus;
-}
-
-function displayDateTime(timestamp: string): string {
-  const date = new Date(timestamp);
-
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleString()
-    : timestamp;
+    ? messageRef("dataStatus.refreshUnavailable", { status })
+    : status;
 }
 
 function createLedgerEventId(prefix: string): string {
   return `${prefix}-${Date.now()}`;
 }
 
-const portfolioValuationReasonLabels: Record<
-  PortfolioValuationUnavailableReason,
-  string
-> = {
-  CASH_VALUATION_INCOMPLETE: "a non-zero cash currency lacks an FX rate",
-  SECURITY_COVERAGE_INCOMPLETE:
-    "one or more open positions lack a profile or quote",
-  USD_CNY_RATE_UNAVAILABLE:
-    "USD/CNY is unavailable for securities conversion",
-};
+const portfolioValuationReasonKey = (reason: PortfolioValuationUnavailableReason): MessageKey =>
+  `valuation.reason.${reason}`;
 
-const performanceUnavailableReasonLabels: Record<
-  CurrentCnyPerformanceUnavailableReason,
-  string
-> = {
-  NAV_UNAVAILABLE:
-    "Current CNY NAV needs complete security-price and FX coverage.",
-  IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE:
-    "A historical USD/CNY rate is still needed for an in-kind contribution.",
-  XIRR_UNAVAILABLE:
-    "CNY XIRR needs complete NAV and dated investor cash flows with one valid solution.",
-};
+const performanceUnavailableReasonKey = (reason: CurrentCnyPerformanceUnavailableReason): MessageKey =>
+  `performance.reason.${reason}`;
 
 function currentLocalDate(now: Date = new Date()): string {
   const year = now.getFullYear();
@@ -345,47 +325,10 @@ function inKindContributionInputKey(
   return `${event.occurredAt}:${event.quantity}:${event.priceUsd}`;
 }
 
-function describeEvent(event: LedgerEvent): string {
-  switch (event.type) {
-    case "CNY_DEPOSIT":
-      return `Deposit ¥${event.amountCny.toFixed(2)}`;
-    case "CNY_WITHDRAWAL":
-      return `Withdraw ¥${event.amountCny.toFixed(2)}`;
-    case "FX_TO_USD":
-      return `Exchange ¥${event.amountCny.toFixed(2)} → $${event.amountUsd.toFixed(2)}`;
-    case "FX_TO_CNY":
-      return `Exchange $${event.amountUsd.toFixed(2)} → ¥${event.amountCny.toFixed(2)}`;
-    case "BUY":
-      return `Buy ${event.quantity} ${event.symbol} @ $${event.priceUsd.toFixed(2)}`;
-    case "SELL":
-      return `Sell ${event.quantity} ${event.symbol} @ $${event.priceUsd.toFixed(2)}`;
-    case "STOCK_SPLIT":
-      return `Split ${event.symbol}: ${event.newShares} new for ${event.oldShares} old shares`;
-    case "IN_KIND_CONTRIBUTION":
-      return `Payment cashback: ${event.quantity} ${event.symbol} @ $${event.priceUsd.toFixed(2)}`;
-    case "DIVIDEND":
-      return `${event.symbol} dividend: $${event.grossAmountUsd.toFixed(2)} gross`;
-    case "INTEREST":
-      if ("amountUsd" in event) {
-        return `Interest received after tax: ${usd.format(event.amountUsd)}`;
-      }
-
-      return `Interest received after tax: ${currencyFormatters[
-        event.currency
-      ].format(event.amount)}`;
-    case "FEE":
-      return `${
-        event.category === "ADR_FEE"
-          ? "ADR custody fee"
-          : event.category === "COMMISSION"
-            ? "Commission"
-            : "Other USD expense"
-      }: ${usd.format(event.amountUsd)}`;
-  }
-}
-
 export default function App() {
-  const { t } = useI18n();
+  const { t, tRef, tNodes, fmt } = useI18n();
+  const joinWithAnd = (items: readonly string[]): string =>
+    items.reduce((joined, item) => (joined ? t("common.listAnd", { first: joined, second: item }) : item), "");
   const [ledger, setLedger] = useState<LedgerEvent[]>([]);
   const [isPersonalLedger, setIsPersonalLedger] = useState(false);
   const [ledgerLoadState, setLedgerLoadState] = useState<
@@ -721,10 +664,10 @@ export default function App() {
     .sort();
   const securityQuoteDateRange =
     securityQuoteDates.length === 0
-      ? "Unavailable"
+      ? t("common.unavailable")
       : securityQuoteDates[0] === securityQuoteDates.at(-1)
         ? securityQuoteDates[0]
-        : `${securityQuoteDates[0]} to ${securityQuoteDates.at(-1)}`;
+        : t("common.dateRange", { start: securityQuoteDates[0], end: securityQuoteDates.at(-1) ?? "" });
   const staleSecurityQuoteCount = Object.values(positionQuoteStates).filter(
     (state) =>
       state.status === "RESOLVED" &&
@@ -1858,7 +1801,7 @@ export default function App() {
     }
 
     const confirmed = window.confirm(
-      `Delete ${describeEvent(selectedLedgerEvent)} on ${selectedLedgerEvent.occurredAt}? Atlas will recalculate the entire remaining ledger.`,
+      `Delete ${tRef(describeEvent(selectedLedgerEvent))} on ${selectedLedgerEvent.occurredAt}? Atlas will recalculate the entire remaining ledger.`,
     );
 
     if (!confirmed) {
@@ -1942,9 +1885,7 @@ export default function App() {
           <p className="section-eyebrow">{t("nav.dashboard")}</p>
           <h1>{t("app.name")}</h1>
           <p>
-            {isPersonalLedger
-              ? "Personal ledger saved only in this browser."
-              : "Demo ledger for calculation and development tests."}
+            {t(isPersonalLedger ? "dashboard.personalLedger" : "dashboard.demoLedger")}
           </p>
         </header>
 
@@ -3458,7 +3399,7 @@ export default function App() {
             {pendingLedgerMerge.preview.added.length > 0 && (
               <ol>
                 {pendingLedgerMerge.preview.added.slice(0, 10).map((event) => (
-                  <li key={event.id}>{event.occurredAt} · {describeEvent(event)}</li>
+                  <li key={event.id}>{event.occurredAt} · {tRef(describeEvent(event))}</li>
                 ))}
               </ol>
             )}
@@ -3475,11 +3416,11 @@ export default function App() {
 
       <section id="cash" className="page-section">
         <p className="section-eyebrow">{t("nav.cash")}</p>
-        <h2>Current balances</h2>
+        <h2>{t("balances.heading")}</h2>
         <ul>
-          <li>CNY cash: {cny.format(balances.cnyCash)}</li>
-          <li>HKD cash: {hkd.format(balances.hkdCash)}</li>
-          <li>USD cash: {usd.format(balances.usdCash)}</li>
+          <li>{t("balances.cny", { amount: cny.format(balances.cnyCash) })}</li>
+          <li>{t("balances.hkd", { amount: hkd.format(balances.hkdCash) })}</li>
+          <li>{t("balances.usd", { amount: usd.format(balances.usdCash) })}</li>
         </ul>
       </section>
 
@@ -3490,105 +3431,102 @@ export default function App() {
         data-testid="portfolio-valuation"
       >
         <div>
-          <h2 id="portfolio-valuation">Total portfolio value in CNY</h2>
-          <p>
-            Cash plus the latest covered securities value, translated with the
-            displayed valuation FX rate. This read-only estimate never changes
-            ledger cash, positions, costs, or transaction FX rates.
-          </p>
+          <h2 id="portfolio-valuation">{t("valuation.heading")}</h2>
+          <p>{t("valuation.intro")}</p>
         </div>
 
         <dl className="portfolio-valuation-grid">
           <div className="portfolio-valuation-total">
-            <dt>Total portfolio value</dt>
+            <dt>{t("valuation.total")}</dt>
             <dd>
               {portfolioValuation.totalPortfolioValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(portfolioValuation.totalPortfolioValueCny)}
             </dd>
-            <small>Cash plus complete securities value</small>
+            <small>{t("valuation.totalHint")}</small>
           </div>
           <div>
-            <dt>Total cash value</dt>
+            <dt>{t("valuation.totalCash")}</dt>
             <dd>
               {portfolioValuation.totalCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(portfolioValuation.totalCashValueCny)}
             </dd>
-            <small>All cash currencies translated to CNY</small>
+            <small>{t("valuation.totalCashHint")}</small>
           </div>
           <div>
-            <dt>Securities value</dt>
+            <dt>{t("valuation.securities")}</dt>
             <dd>
               {portfolioValuation.totalSecuritiesMarketValueUsd === undefined
-                ? `${usd.format(portfolioValuation.coveredSecuritiesMarketValueUsd)} covered`
+                ? t("valuation.covered", { amount: usd.format(portfolioValuation.coveredSecuritiesMarketValueUsd) })
                 : usd.format(
                     portfolioValuation.totalSecuritiesMarketValueUsd,
                   )}
             </dd>
             <small>
-              {holdingsValuation.coveredPositionCount} / {" "}
-              {holdingsValuation.totalPositionCount} positions covered
+              {t("valuation.positionsCovered", {
+                covered: holdingsValuation.coveredPositionCount,
+                total: holdingsValuation.totalPositionCount,
+              })}
             </small>
           </div>
           <div>
-            <dt>Securities value in CNY</dt>
+            <dt>{t("valuation.securitiesCny")}</dt>
             <dd>
               {portfolioValuation.totalSecuritiesMarketValueCny !== undefined
                 ? cny.format(portfolioValuation.totalSecuritiesMarketValueCny)
                 : portfolioValuation.coveredSecuritiesMarketValueCny !==
                     undefined
-                  ? `${cny.format(portfolioValuation.coveredSecuritiesMarketValueCny)} covered`
-                  : "Unavailable"}
+                  ? t("valuation.covered", { amount: cny.format(portfolioValuation.coveredSecuritiesMarketValueCny) })
+                  : t("common.unavailable")}
             </dd>
             <small>
               {valuationFxRates.USD_CNY
-                ? `USD/CNY ${fxRateNumber.format(valuationFxRates.USD_CNY.rate.rate)}`
-                : "USD/CNY rate unavailable"}
+                ? t("valuation.usdCnyRate", { rate: fxRateNumber.format(valuationFxRates.USD_CNY.rate.rate) })
+                : t("valuation.usdCnyUnavailable")}
             </small>
           </div>
           <div>
-            <dt>Security close date</dt>
+            <dt>{t("valuation.closeDate")}</dt>
             <dd>{securityQuoteDateRange}</dd>
-            <small>Range across covered positions</small>
+            <small>{t("valuation.closeDateHint")}</small>
           </div>
           <div>
-            <dt>USD/CNY observation date</dt>
+            <dt>{t("valuation.fxDate")}</dt>
             <dd>
               {valuationFxRates.USD_CNY?.rate.marketTimestamp.slice(0, 10) ??
-                "Unavailable"}
+                t("common.unavailable")}
             </dd>
             <small>
               {valuationFxRates.USD_CNY
-                ? describeFxStatus(valuationFxRates.USD_CNY)
-                : "Valuation input missing"}
+                ? tRef(describeFxStatus(valuationFxRates.USD_CNY))
+                : t("valuation.inputMissing")}
             </small>
           </div>
         </dl>
 
         {portfolioValuation.unavailableReasons.length > 0 && (
           <p className="portfolio-valuation-warning" role="status">
-            Complete total unavailable because {" "}
-            {portfolioValuation.unavailableReasons
-              .map((reason) => portfolioValuationReasonLabels[reason])
-              .join("; ")}.
+            {t("valuation.incomplete", {
+              reasons: portfolioValuation.unavailableReasons
+                .map((reason) => t(portfolioValuationReasonKey(reason)))
+                .join(t("common.reasonSeparator")),
+            })}
           </p>
         )}
         {(staleSecurityQuoteCount > 0 ||
           staleCashValuationCurrencies.length > 0) && (
           <p className="portfolio-valuation-warning" role="status">
-            This estimate includes stale cached market data: {" "}
-            {staleSecurityQuoteCount > 0
-              ? `${staleSecurityQuoteCount} security quote(s)`
-              : ""}
-            {staleSecurityQuoteCount > 0 &&
-            staleCashValuationCurrencies.length > 0
-              ? " and "
-              : ""}
-            {staleCashValuationCurrencies.length > 0
-              ? `${staleCashValuationCurrencies.join(" and ")} FX`
-              : ""}
-            .
+            {t("valuation.stale", {
+              items: joinWithAnd([
+                ...(staleSecurityQuoteCount > 0
+                  ? [t("valuation.staleQuotes", { count: staleSecurityQuoteCount })]
+                  : []),
+                ...(staleCashValuationCurrencies.length > 0
+                  ? [t("valuation.staleFx", { currencies: joinWithAnd(staleCashValuationCurrencies) })]
+                  : []),
+              ]),
+            })}
           </p>
         )}
       </section>
@@ -3598,65 +3536,60 @@ export default function App() {
         aria-labelledby="cash-valuation"
       >
         <div>
-          <h2 id="cash-valuation">Cash value in CNY</h2>
-          <p>
-            Read-only reference valuation of cash balances. This is not profit
-            and does not change ledger cash or actual FX transactions.
-          </p>
+          <h2 id="cash-valuation">{t("cashValuation.heading")}</h2>
+          <p>{t("cashValuation.intro")}</p>
         </div>
 
         <dl className="cash-valuation-grid">
           <div>
-            <dt>CNY cash</dt>
+            <dt>{t("common.cnyCash")}</dt>
             <dd>{cny.format(cashValuation.cnyCashValueCny)}</dd>
-            <small>Already denominated in CNY</small>
+            <small>{t("cashValuation.cnyHint")}</small>
           </div>
           <div>
-            <dt>USD cash in CNY</dt>
+            <dt>{t("cashValuation.usdInCny")}</dt>
             <dd>
               {cashValuation.usdCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(cashValuation.usdCashValueCny)}
             </dd>
             <small>
               {cashValuation.usdCashValueCny === undefined
-                ? "USD/CNY rate unavailable"
-                : `${usd.format(balances.usdCash)} at the displayed USD/CNY rate`}
+                ? t("valuation.usdCnyUnavailable")
+                : t("cashValuation.usdAtRate", { amount: usd.format(balances.usdCash) })}
             </small>
           </div>
           <div>
-            <dt>HKD cash in CNY</dt>
+            <dt>{t("cashValuation.hkdInCny")}</dt>
             <dd>
               {cashValuation.hkdCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(cashValuation.hkdCashValueCny)}
             </dd>
             <small>
               {cashValuation.hkdCashValueCny === undefined
-                ? "HKD/CNY rate unavailable"
-                : `${hkd.format(balances.hkdCash)} at the displayed HKD/CNY rate`}
+                ? t("cashValuation.hkdUnavailable")
+                : t("cashValuation.hkdAtRate", { amount: hkd.format(balances.hkdCash) })}
             </small>
           </div>
           <div className="cash-valuation-total">
-            <dt>Total cash value</dt>
+            <dt>{t("valuation.totalCash")}</dt>
             <dd>
               {cashValuation.totalCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(cashValuation.totalCashValueCny)}
             </dd>
             <small>
               {cashValuation.unavailableCurrencies.length > 0
-                ? `Missing valuation rate for non-zero ${cashValuation.unavailableCurrencies.join(" and ")} cash`
-                : "CNY reference value of cash only"}
+                ? t("cashValuation.missingRate", { currencies: joinWithAnd(cashValuation.unavailableCurrencies) })
+                : t("cashValuation.cashOnly")}
             </small>
           </div>
         </dl>
 
         {staleCashValuationCurrencies.length > 0 && (
           <p className="cash-valuation-warning" role="status">
-            Uses stale cached {staleCashValuationCurrencies.join(" and ")} FX
-            rate data. Refresh the valuation rates when the provider is
-            available.
+            {t("cashValuation.stale", { currencies: joinWithAnd(staleCashValuationCurrencies) })}
           </p>
         )}
       </section>
@@ -3668,24 +3601,21 @@ export default function App() {
       >
         <div className="valuation-fx-heading">
           <div>
-            <h2 id="valuation-fx">Valuation FX rates</h2>
-            <p>
-              Reference rates for portfolio valuation only. They never replace
-              actual broker or bank conversion rates in the ledger.
-            </p>
+            <h2 id="valuation-fx">{t("fx.heading")}</h2>
+            <p>{t("fx.intro")}</p>
           </div>
           <button
             type="button"
             onClick={() => void refreshValuationFxRates(true)}
             disabled={isValuationFxLoading}
           >
-            {isValuationFxLoading ? "Refreshing…" : "Refresh valuation rates"}
+            {t(isValuationFxLoading ? "fx.refreshing" : "fx.refresh")}
           </button>
         </div>
 
         {isValuationFxLoading &&
           Object.keys(valuationFxRates).length === 0 && (
-            <p role="status">Loading valuation rates…</p>
+            <p role="status">{t("fx.loading")}</p>
           )}
         {valuationFxError && (
           <p className="valuation-fx-error" role="alert">
@@ -3713,34 +3643,34 @@ export default function App() {
                     </p>
                     <dl>
                       <div>
-                        <dt>Status</dt>
-                        <dd>{describeFxStatus(resolution)}</dd>
+                        <dt>{t("common.status")}</dt>
+                        <dd>{tRef(describeFxStatus(resolution))}</dd>
                       </div>
                       <div>
-                        <dt>Observation date</dt>
+                        <dt>{t("fx.observationDate")}</dt>
                         <dd>{resolution.rate.marketTimestamp.slice(0, 10)}</dd>
                       </div>
                       <div>
-                        <dt>Fetched</dt>
-                        <dd>{displayDateTime(resolution.rate.fetchedAt)}</dd>
+                        <dt>{t("fx.fetched")}</dt>
+                        <dd>{fmt.dateTime(resolution.rate.fetchedAt)}</dd>
                       </div>
                       <div>
-                        <dt>Data service</dt>
+                        <dt>{t("fx.dataService")}</dt>
                         <dd>{resolution.rate.provider}</dd>
                       </div>
                     </dl>
                     <details>
-                      <summary>Contributing sources</summary>
+                      <summary>{t("fx.sources")}</summary>
                       <p>{resolution.rate.sourceInstitution}</p>
                     </details>
                     {resolution.refreshError && (
                       <p className="valuation-fx-warning" role="status">
-                        Refresh issue: {resolution.refreshError.message}
+                        {t("fx.refreshIssue", { message: resolution.refreshError.message })}
                       </p>
                     )}
                   </>
                 ) : (
-                  <p>Rate unavailable.</p>
+                  <p>{t("fx.rateUnavailable")}</p>
                 )}
               </article>
             );
@@ -3751,86 +3681,77 @@ export default function App() {
       <section id="performance" className="page-section performance-panel">
         <div className="page-section-heading">
           <p className="section-eyebrow">{t("nav.performance")}</p>
-          <h2>CNY portfolio performance</h2>
-          <p>
-            Current wealth, outside funding, total profit or loss, and the
-            annualized return experienced by the investor.
-          </p>
+          <h2>{t("performance.heading")}</h2>
+          <p>{t("performance.intro")}</p>
         </div>
 
         <dl className="performance-summary-grid">
           <div>
-            <dt>Current NAV</dt>
+            <dt>{t("performance.nav")}</dt>
             <dd>
               {currentCnyPerformance.navCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(currentCnyPerformance.navCny)}
             </dd>
-            <small>Cash plus completely covered holdings</small>
+            <small>{t("performance.navHint")}</small>
           </div>
           <div>
-            <dt>Net contributions</dt>
+            <dt>{t("performance.netContributions")}</dt>
             <dd>
               {currentCnyPerformance.cumulativeNetContributionsCny === undefined
                 ? isInKindContributionValueLoading
-                  ? "Loading…"
-                  : "Unavailable"
+                  ? t("common.loading")
+                  : t("common.unavailable")
                 : cny.format(
                     currentCnyPerformance.cumulativeNetContributionsCny,
                   )}
             </dd>
             <small>
-              Cash {cny.format(
-                currentCnyPerformance.cumulativeExternalCashContributionsCny,
-              )}
-              {" + in-kind "}
-              {currentCnyPerformance.cumulativeExternalInKindContributionsCny ===
-              undefined
-                ? "pending"
-                : cny.format(
-                    currentCnyPerformance.cumulativeExternalInKindContributionsCny,
-                  )}
-              {" − withdrawals "}
-              {cny.format(
-                currentCnyPerformance.cumulativeExternalWithdrawalsCny,
-              )}
+              {t("performance.contributionsBreakdown", {
+                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
+                inKind:
+                  currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
+                    ? t("performance.pending")
+                    : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
+                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
+              })}
             </small>
           </div>
           <div>
-            <dt>Total P&amp;L</dt>
+            <dt>{t("performance.totalPnl")}</dt>
             <dd>
               {currentCnyPerformance.totalPnlCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(currentCnyPerformance.totalPnlCny)}
             </dd>
-            <small>Current NAV minus net contributions</small>
+            <small>{t("performance.totalPnlHint")}</small>
           </div>
           <div>
-            <dt>CNY XIRR</dt>
+            <dt>{t("performance.xirr")}</dt>
             <dd>
               {currentCnyPerformance.xirrAnnualRate === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : percentage.format(currentCnyPerformance.xirrAnnualRate)}
             </dd>
             <small>
-              Annualized · ACTUAL/365 · as of {currentCnyPerformance.asOfDate}
+              {t("performance.xirrHint", { date: currentCnyPerformance.asOfDate })}
             </small>
           </div>
         </dl>
 
         {currentCnyPerformance.unavailableReasons.length > 0 && (
           <div className="performance-unavailable" role="status">
-            <strong>Some performance metrics are unavailable</strong>
+            <strong>{t("performance.someUnavailable")}</strong>
             <ul>
               {currentCnyPerformance.unavailableReasons.map((reason) => (
                 <li key={reason}>
                   {reason === "IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE" &&
                   isInKindContributionValueLoading
-                    ? "Loading the historical USD/CNY rate for an in-kind contribution."
+                    ? t("performance.inKindLoading")
                     : reason === "IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE" &&
                         hasInKindContributionValueError
-                      ? "A historical USD/CNY rate could not be loaded for an in-kind contribution."
-                      : performanceUnavailableReasonLabels[reason]}
+                      ? t("performance.inKindError")
+                      : t(performanceUnavailableReasonKey(reason))}
                 </li>
               ))}
             </ul>
@@ -3838,27 +3759,24 @@ export default function App() {
         )}
 
         <div className="performance-usd-twr">
-          <h3>Historical portfolio performance</h3>
-          <p>
-            CNY portfolio value and cumulative USD investment return at
-            completed weekly closes and every deposit or withdrawal date,
-            calculated automatically after ledger changes. USD TWR removes
-            deposits, withdrawals, and in-kind contributions; its first close
-            starts at 100.
-          </p>
+          <h3>{t("history.heading")}</h3>
+          <p>{t("history.intro")}</p>
           <div className="performance-history-actions">
             <button
               type="button"
               onClick={recalculateHistory}
               disabled={!isPersonalLedger || ledger.length === 0}
             >
-              Recalculate
+              {t("history.recalculate")}
             </button>
             {historyView.busy && (
               <span className="performance-history-progress" role="status">
                 {historyView.progress
-                  ? `Valuing ${historyView.progress.completed} / ${historyView.progress.total} closes…`
-                  : "Calculating history…"}
+                  ? t("history.valuing", {
+                      completed: historyView.progress.completed,
+                      total: historyView.progress.total,
+                    })
+                  : t("history.calculating")}
                 {historyView.progress && (
                   <progress
                     max={historyView.progress.total}
@@ -3869,13 +3787,14 @@ export default function App() {
             )}
             {historyView.shown?.stale && (
               <span className="performance-stale-badge">
-                Stale · last calculated {historyView.shown.savedAt?.slice(0, 10)}
-                {historyView.busy ? ", updating" : ""}
+                {t(historyView.busy ? "history.staleUpdating" : "history.stale", {
+                  date: historyView.shown.savedAt?.slice(0, 10) ?? "—",
+                })}
               </span>
             )}
           </div>
           {!isPersonalLedger && (
-            <p>Start or import a personal ledger to calculate historical return.</p>
+            <p>{t("history.needsLedger")}</p>
           )}
           {historyView.shown && (() => {
             const { result } = historyView.shown;
@@ -3885,23 +3804,29 @@ export default function App() {
                 {coverage.issueGroups.length > 0 && (
                   <div className="performance-partial" role="note">
                     <strong>
-                      Partial history: {coverage.plottedDateCount} of {coverage.requestedDateCount} closes
-                      could be valued ({result.startDate} to {result.endDate}).
+                      {t("history.partial", {
+                        plotted: coverage.plottedDateCount,
+                        requested: coverage.requestedDateCount,
+                        start: result.startDate,
+                        end: result.endDate,
+                      })}
                     </strong>
                     <HistoryIssueList groups={coverage.issueGroups} />
                   </div>
                 )}
-                <h4>CNY portfolio value history</h4>
+                <h4>{t("history.navHeading")}</h4>
                 <CnyNavChart
                   points={result.cnyPoints}
                   showContributions={coverage.startsAtFirstDate}
                 />
-                <h4>USD time-weighted return</h4>
+                <h4>{t("history.twrHeading")}</h4>
                 <p className="performance-usd-twr-result">
-                  <strong>{percentage.format(result.cumulativeReturn)}</strong>
-                  {" cumulative · "}
-                  {result.startDate} to {result.endDate}
-                  {` · ${result.snapshotCount} closes`}
+                  {tNodes("history.twrSummary", {
+                    return: <strong>{percentage.format(result.cumulativeReturn)}</strong>,
+                    start: result.startDate,
+                    end: result.endDate,
+                    count: result.snapshotCount,
+                  })}
                 </p>
                 <UsdTwrChart
                   points={result.points}
@@ -3911,11 +3836,8 @@ export default function App() {
                       : [],
                   )}
                 />
-                <h4>IVV and QQQ comparison</h4>
-                <p>
-                  Same period, USD return from dividend- and split-adjusted daily
-                  closes. Both endpoints use the same data source.
-                </p>
+                <h4>{t("history.benchmarksHeading")}</h4>
+                <p>{t("history.benchmarksIntro")}</p>
                 <dl className="performance-benchmarks">
                   {result.benchmarks.map((benchmark) => (
                     <div key={benchmark.symbol}>
@@ -3924,12 +3846,15 @@ export default function App() {
                         <dd>
                           <strong>{percentage.format(benchmark.adjustedReturn)}</strong>
                           <span>
-                            Closes: {benchmark.startCloseDate} to {benchmark.endCloseDate}
+                            {t("history.benchmarkCloses", {
+                              start: benchmark.startCloseDate,
+                              end: benchmark.endCloseDate,
+                            })}
                           </span>
                           <span>{benchmark.source}</span>
                         </dd>
                       ) : (
-                        <dd>Unavailable: {benchmark.reason}</dd>
+                        <dd>{t("history.benchmarkUnavailable", { reason: benchmark.reason })}</dd>
                       )}
                     </div>
                   ))}
@@ -3939,7 +3864,7 @@ export default function App() {
           })()}
           {historyView.unavailable && (
             <div className="performance-unavailable" role="status">
-              <strong>USD TWR unavailable</strong>
+              <strong>{t("history.twrUnavailable")}</strong>
               {historyView.unavailable.issueGroups.length > 0 ? (
                 <HistoryIssueList groups={historyView.unavailable.issueGroups} />
               ) : (
@@ -3954,23 +3879,23 @@ export default function App() {
         </div>
 
         <div className="performance-ledger-results">
-          <h3>Supporting USD ledger results</h3>
+          <h3>{t("performance.supporting")}</h3>
           <dl>
             <div>
-              <dt>Realized P&amp;L</dt>
+              <dt>{t("common.realizedPnl")}</dt>
               <dd>{usd.format(balances.realizedPnlUsd)}</dd>
             </div>
             <div>
-              <dt>Accumulated fees and USD expenses</dt>
+              <dt>{t("performance.feesAndExpenses")}</dt>
               <dd>{usd.format(balances.totalFeesUsd)}</dd>
             </div>
           </dl>
         </div>
       </section>
 
-      <h2>USD cash transaction history</h2>
+      <h2>{t("cashHistory.heading")}</h2>
       {usdCashHistory.length === 0 ? (
-        <p>No USD cash movements recorded yet.</p>
+        <p>{t("cashHistory.empty")}</p>
       ) : (
         <UsdCashHistoryTable transactions={usdCashHistory} formatUsd={(value) => usd.format(value)} />
       )}
@@ -4183,9 +4108,9 @@ export default function App() {
                             ? quoteState.error
                             : position.status === "VALUED" &&
                                 quoteState?.status === "RESOLVED"
-                              ? describeSecurityQuoteStatus(
+                              ? tRef(describeSecurityQuoteStatus(
                                   quoteState.resolution,
-                                ) +
+                                )) +
                                 ` · ${quoteState.resolution.quote.provider}`
                               : "Quote unavailable";
 
@@ -4239,14 +4164,14 @@ export default function App() {
 
       <section className="ledger-section" aria-labelledby="ledger-heading">
         <h2 id="ledger-heading">
-          {isPersonalLedger ? "Personal ledger" : "Anonymous test ledger"}
+          {t(isPersonalLedger ? "ledger.personalHeading" : "ledger.demoHeading")}
         </h2>
         {ledger.length === 0 ? (
-          <p>No transactions recorded yet.</p>
+          <p>{t("ledger.empty")}</p>
         ) : (
           <LedgerEventList
             events={ledger}
-            describe={describeEvent}
+            describe={(event) => tRef(describeEvent(event))}
             selectable={isPersonalLedger}
             selectedEventId={selectedLedgerEventId}
             onSelect={(eventId) => {
@@ -4263,9 +4188,9 @@ export default function App() {
           >
             <div className="transaction-detail-heading">
               <div>
-                <p className="section-eyebrow">Transaction detail</p>
+                <p className="section-eyebrow">{t("ledger.detail")}</p>
                 <h3 id="transaction-detail-heading">
-                  {describeEvent(selectedLedgerEvent)}
+                  {tRef(describeEvent(selectedLedgerEvent))}
                 </h3>
               </div>
               <button
@@ -4275,24 +4200,24 @@ export default function App() {
                   setSelectedLedgerEventId(null);
                 }}
               >
-                Close
+                {t("common.close")}
               </button>
             </div>
             <dl>
               <div>
-                <dt>Date</dt>
+                <dt>{t("common.date")}</dt>
                 <dd>{selectedLedgerEvent.occurredAt}</dd>
               </div>
               <div>
-                <dt>Type</dt>
-                <dd>{selectedLedgerEvent.type}</dd>
+                <dt>{t("common.type")}</dt>
+                <dd>{t(`eventType.${selectedLedgerEvent.type}`)}</dd>
               </div>
               <div>
-                <dt>Account</dt>
+                <dt>{t("common.account")}</dt>
                 <dd>{selectedLedgerEvent.accountId}</dd>
               </div>
               <div>
-                <dt>Note</dt>
+                <dt>{t("common.note")}</dt>
                 <dd>{selectedLedgerEvent.note || "—"}</dd>
               </div>
             </dl>
@@ -4306,23 +4231,20 @@ export default function App() {
               />
             ) : (
               <>
-                <p>
-                  Editing or deletion recalculates the complete ledger and is
-                  rejected if a later transaction would become invalid.
-                </p>
+                <p>{t("ledger.editHint")}</p>
                 <div className="transaction-edit-actions">
                   <button
                     type="button"
                     onClick={() => setEditingEventId(selectedLedgerEvent.id)}
                   >
-                    Edit transaction
+                    {t("ledger.edit")}
                   </button>
                   <button
                     className="danger-button"
                     type="button"
                     onClick={deleteSelectedLedgerEvent}
                   >
-                    Delete transaction
+                    {t("ledger.delete")}
                   </button>
                 </div>
               </>

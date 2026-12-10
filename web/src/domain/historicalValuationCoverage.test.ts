@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerEvent } from "./ledger";
-import { groupValuationIssues, selectValuedDateRange } from "./historicalValuationCoverage";
+import {
+  groupValuationIssues,
+  selectValuedDateRange,
+  type ValuationIssueLike,
+} from "./historicalValuationCoverage";
 
 describe("groupValuationIssues", () => {
   it("collapses per-date issues by kind and symbol", () => {
-    const issues = [
+    const issues: ValuationIssueLike[] = [
       ...["2026-01-02", "2026-01-09", "2026-01-16"].map((date) => ({
-        date, kind: "SECURITY_PROFILE", symbol: "QQQ", message: `Security profile for QQQ is missing on ${date}.`,
+        date, kind: "SECURITY_PROFILE" as const, symbol: "QQQ", message: `Security profile for QQQ is missing on ${date}.`,
       })),
       { date: "2026-01-09", kind: "USD_CNY", message: "FX unavailable" },
       { date: "2026-01-09", kind: "SECURITY_QUOTE", symbol: "IVV", message: "No close" },

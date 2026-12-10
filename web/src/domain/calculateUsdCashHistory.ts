@@ -1,3 +1,4 @@
+import { messageRef, type MessageRef } from "../i18n/translate";
 import type { LedgerEvent } from "./ledger";
 import { sortLedgerEventsChronologically } from "./sortLedgerEvents";
 
@@ -5,7 +6,7 @@ export interface UsdCashTransaction {
   id: string;
   occurredAt: string;
   eventType: LedgerEvent["type"];
-  description: string;
+  description: MessageRef;
   inflowUsd: number;
   outflowUsd: number;
   balanceUsd: number;
@@ -13,7 +14,7 @@ export interface UsdCashTransaction {
 
 interface UsdCashMovement {
   amountUsd: number;
-  description: string;
+  description: MessageRef;
 }
 
 function getUsdCashMovement(
@@ -23,57 +24,52 @@ function getUsdCashMovement(
     case "FX_TO_USD":
       return {
         amountUsd: event.amountUsd,
-        description: "CNY converted to USD",
+        description: messageRef("cashHistory.cnyToUsd"),
       };
 
     case "FX_TO_CNY":
       return {
         amountUsd: -event.amountUsd,
-        description: "USD converted to CNY",
+        description: messageRef("cashHistory.usdToCny"),
       };
 
     case "BUY":
       return {
         amountUsd: -(event.quantity * event.priceUsd + event.feeUsd),
-        description: `Buy ${event.quantity} ${event.symbol}`,
+        description: messageRef("cashHistory.buy", { quantity: event.quantity, symbol: event.symbol }),
       };
 
     case "SELL":
       return {
         amountUsd: event.quantity * event.priceUsd - event.feeUsd,
-        description: `Sell ${event.quantity} ${event.symbol}`,
+        description: messageRef("cashHistory.sell", { quantity: event.quantity, symbol: event.symbol }),
       };
 
     case "DIVIDEND":
       return {
         amountUsd: event.grossAmountUsd - event.withholdingTaxUsd,
-        description: `${event.symbol} dividend received after tax`,
+        description: messageRef("cashHistory.dividend", { symbol: event.symbol }),
       };
 
     case "INTEREST":
       if ("amountUsd" in event) {
         return {
           amountUsd: event.amountUsd,
-          description: "USD interest received after tax",
+          description: messageRef("cashHistory.usdInterest"),
         };
       }
 
       return event.currency === "USD"
         ? {
             amountUsd: event.amount,
-            description: "USD interest received after tax",
+            description: messageRef("cashHistory.usdInterest"),
           }
         : undefined;
 
     case "FEE":
       return {
         amountUsd: -event.amountUsd,
-        description:
-          event.category === "ADR_FEE"
-            ? "ADR custody fee"
-            : event.category === "COMMISSION"
-              ? "Commission"
-              : "Other USD expense",
+        description: messageRef(`feeCategory.${event.category}`),
       };
 
     case "CNY_DEPOSIT":

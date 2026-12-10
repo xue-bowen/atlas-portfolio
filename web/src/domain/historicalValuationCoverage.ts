@@ -1,14 +1,16 @@
 import type { LedgerEvent } from "./ledger";
 
+export type ValuationIssueKind = "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE";
+
 export interface ValuationIssueLike {
   date: string;
-  kind: string;
+  kind: ValuationIssueKind;
   symbol?: string;
   message: string;
 }
 
 export interface ValuationIssueGroup {
-  kind: string;
+  kind: ValuationIssueKind;
   symbol?: string;
   dateCount: number;
   firstDate: string;

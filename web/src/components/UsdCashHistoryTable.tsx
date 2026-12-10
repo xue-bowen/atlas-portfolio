@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { UsdCashTransaction } from "../domain/calculateUsdCashHistory";
+import { useI18n } from "../i18n/useI18n";
 import { MonthFilter, PagedListFooter } from "./PagedListControls";
 import {
   DEFAULT_PAGE_SIZE,
@@ -21,6 +22,7 @@ export function UsdCashHistoryTable({
   formatUsd,
   pageSize = DEFAULT_PAGE_SIZE,
 }: UsdCashHistoryTableProps) {
+  const { t, tRef } = useI18n();
   const [month, setMonth] = useState("");
   const [requested, setRequested] = useState(pageSize);
   const filtered = newestFirst(transactions).filter(
@@ -43,20 +45,20 @@ export function UsdCashHistoryTable({
         <table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Description</th>
-              <th>Inflow</th>
-              <th>Outflow</th>
-              <th>Balance</th>
+              <th>{t("common.date")}</th>
+              <th>{t("common.type")}</th>
+              <th>{t("cashHistory.description")}</th>
+              <th>{t("cashHistory.inflow")}</th>
+              <th>{t("cashHistory.outflow")}</th>
+              <th>{t("cashHistory.balance")}</th>
             </tr>
           </thead>
           <tbody>
             {filtered.slice(0, shown).map((transaction) => (
               <tr key={transaction.id}>
                 <td>{transaction.occurredAt}</td>
-                <td>{transaction.eventType}</td>
-                <td>{transaction.description}</td>
+                <td>{t(`eventType.${transaction.eventType}`)}</td>
+                <td>{tRef(transaction.description)}</td>
                 <td>{transaction.inflowUsd > 0 ? formatUsd(transaction.inflowUsd) : "—"}</td>
                 <td>{transaction.outflowUsd > 0 ? formatUsd(transaction.outflowUsd) : "—"}</td>
                 <td>{formatUsd(transaction.balanceUsd)}</td>
@@ -68,7 +70,7 @@ export function UsdCashHistoryTable({
       <PagedListFooter
         shown={shown}
         total={filtered.length}
-        itemLabel="USD cash movements"
+        summaryKey="cashHistory.showing"
         pageSize={pageSize}
         onChange={(action) => setRequested(nextRequestedCount(action, shown, filtered.length, pageSize))}
       />

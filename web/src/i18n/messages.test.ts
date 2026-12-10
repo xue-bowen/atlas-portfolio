@@ -45,11 +45,14 @@ describe("message dictionaries", () => {
     }
   });
 
-  it("contains Chinese characters in translated values", () => {
+  it("contains Chinese characters in translated values that have words", () => {
     const zh = new Map(zhEntries);
     for (const [key] of enEntries) {
       if (key === "app.name") continue;
-      expect(zh.get(key), key).toMatch(/\p{Script=Han}/u);
+      const value = zh.get(key) ?? "";
+      // Pure placeholder/punctuation templates such as "{category}：{amount}" need no Han text.
+      if (!/[A-Za-z]/.test(value.replace(/\{\w+\}/g, ""))) continue;
+      expect(value, key).toMatch(/\p{Script=Han}/u);
     }
   });
 

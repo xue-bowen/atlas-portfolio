@@ -1,9 +1,12 @@
+import type { MessageKey } from "../i18n/messages";
+import { useI18n } from "../i18n/useI18n";
 import { DEFAULT_PAGE_SIZE, type PagedWindowAction } from "./pagedWindow";
 
 interface PagedListFooterProps {
   shown: number;
   total: number;
-  itemLabel: string;
+  /** A message with `{shown}` and `{total}`, e.g. "Showing {shown} of {total} transactions". */
+  summaryKey: MessageKey;
   pageSize?: number;
   onChange: (action: PagedWindowAction) => void;
 }
@@ -11,30 +14,31 @@ interface PagedListFooterProps {
 export function PagedListFooter({
   shown,
   total,
-  itemLabel,
+  summaryKey,
   pageSize = DEFAULT_PAGE_SIZE,
   onChange,
 }: PagedListFooterProps) {
+  const { t } = useI18n();
   if (total <= pageSize) return null;
   const remaining = total - shown;
   return (
     <div className="paged-list-footer">
       <span aria-live="polite">
-        Showing {shown} of {total} {itemLabel}
+        {t(summaryKey, { shown, total })}
       </span>
       {remaining > 0 && (
         <>
           <button type="button" onClick={() => onChange("MORE")}>
-            Show {Math.min(pageSize, remaining)} more
+            {t("paged.showMore", { count: Math.min(pageSize, remaining) })}
           </button>
           <button type="button" onClick={() => onChange("ALL")}>
-            Show all
+            {t("paged.showAll")}
           </button>
         </>
       )}
       {shown > pageSize && (
         <button type="button" onClick={() => onChange("FEWER")}>
-          Show fewer
+          {t("paged.showFewer")}
         </button>
       )}
     </div>
@@ -49,12 +53,13 @@ interface MonthFilterProps {
 }
 
 export function MonthFilter({ id, value, options, onChange }: MonthFilterProps) {
+  const { t } = useI18n();
   if (options.length < 2) return null;
   return (
     <label className="paged-list-filter" htmlFor={id}>
-      Month
+      {t("paged.month")}
       <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">All months</option>
+        <option value="">{t("paged.allMonths")}</option>
         {options.map((option) => (
           <option key={option.month} value={option.month}>
             {option.month} ({option.count})
