@@ -1,4 +1,4 @@
-import { errorDetail } from "./i18n/errorMessage";
+import { errorReason } from "./i18n/errorMessage";
 import { messageRef, type MessageRef } from "./i18n/translate";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
@@ -156,7 +156,7 @@ function failure(error: unknown): HistoricalPerformanceResult {
   return {
     status: "UNAVAILABLE",
     reasons: [error instanceof Error
-      ? messageRef("errors.calculationFailed", { detail: errorDetail(error) })
+      ? messageRef("errors.calculationFailed", { detail: errorReason(error) })
       : messageRef("errors.history.failed")],
     issueGroups: [],
   };

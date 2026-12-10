@@ -448,7 +448,7 @@ export const zhHans: Messages = {
   profiles: {
     heading: "证券资料",
     intro: "为当前和曾经持有的每只证券配置行情代码。历史映射用于过去的组合估值，不会改变交易、现金、成本或持仓。报价币种目前固定为美元。",
-    invalid: "无法读取已保存的证券资料：{error} 保存一个有效的资料会替换无效的记录。",
+    invalid: "无法读取已保存的证券资料：{error}保存一个有效的资料会替换无效的记录。",
     needsPurchase: "请先添加一笔证券买入，再创建证券资料。",
     closed: "{symbol} · 已清仓",
     closedOption: "{symbol}（已清仓）",
@@ -548,6 +548,8 @@ export const zhHans: Messages = {
   errors: {
     // Errors without a code: English shows the original text; Chinese adds a prefix and keeps the detail.
     unknown: "出现错误：{detail}",
+    // An uncoded error's own text inside another message; shown as is.
+    detail: "{detail}",
     labelled: "{label}：{detail}",
     calculationFailed: "计算失败：{detail}",
     ledgerLoad: "无法加载本地账本。",
@@ -555,13 +557,13 @@ export const zhHans: Messages = {
     historicalFx: "历史 USD/CNY 汇率出现未知错误。",
     securityQuote: "证券报价出现未知错误。",
     provider: {
-      NOT_SUPPORTED: "行情数据源不支持此请求。（{detail}）",
-      AUTHENTICATION_ERROR: "行情数据源拒绝了请求凭据。（{detail}）",
-      RATE_LIMITED: "行情数据源请求次数已达上限，请稍后再试。（{detail}）",
-      DAILY_BUDGET_EXCEEDED: "行情数据源当日请求额度已用完。（{detail}）",
-      NETWORK_ERROR: "无法连接行情数据源，或数据源返回了错误。（{detail}）",
-      INVALID_RESPONSE: "行情数据源返回的数据无法使用。（{detail}）",
-      UNKNOWN_ERROR: "行情数据刷新失败。（{detail}）",
+      NOT_SUPPORTED: "行情数据源不支持此请求（{detail}）。",
+      AUTHENTICATION_ERROR: "行情数据源拒绝了请求凭据（{detail}）。",
+      RATE_LIMITED: "行情数据源请求次数已达上限，请稍后再试（{detail}）。",
+      DAILY_BUDGET_EXCEEDED: "行情数据源当日请求额度已用完（{detail}）。",
+      NETWORK_ERROR: "无法连接行情数据源，或数据源返回了错误（{detail}）。",
+      INVALID_RESPONSE: "行情数据源返回的数据无法使用（{detail}）。",
+      UNKNOWN_ERROR: "行情数据刷新失败（{detail}）。",
     },
     edit: {
       invalidDate: "请输入有效的交易日期。",

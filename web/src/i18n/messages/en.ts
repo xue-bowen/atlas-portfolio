@@ -578,6 +578,8 @@ export const en = {
   errors: {
     // Errors without a code: English shows the original text; Chinese adds a prefix and keeps the detail.
     unknown: "{detail}",
+    // An uncoded error's own text inside another message; shown as is.
+    detail: "{detail}",
     labelled: "{label}: {detail}",
     calculationFailed: "{detail}",
     ledgerLoad: "Local ledger could not be loaded.",

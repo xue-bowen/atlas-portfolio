@@ -452,7 +452,7 @@ export default function App() {
           } catch (error) {
             return {
               item,
-              error: failureRef(error, "errors.valuationFx"),
+              error: failureRef(error, "errors.valuationFx", "errors.detail"),
             };
           }
         }),

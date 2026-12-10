@@ -146,7 +146,7 @@ export function loadSecurityProfileRegistry(): SecurityProfileRegistryLoadResult
         error instanceof Error
           ? error.message
           : "Invalid security profile registry.",
-      errorRef: failureRef(error, "errors.profiles.unsupportedRegistry"),
+      errorRef: failureRef(error, "errors.profiles.invalidRegistry"),
     };
   }
 }

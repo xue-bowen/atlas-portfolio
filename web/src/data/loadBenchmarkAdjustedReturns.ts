@@ -1,5 +1,5 @@
 import { AppError } from "../domain/appError";
-import { errorDetail } from "../i18n/errorMessage";
+import { errorReason } from "../i18n/errorMessage";
 import type { MessageKey } from "../i18n/messages";
 import { messageRef, type MessageRef } from "../i18n/translate";
 import {
@@ -138,7 +138,7 @@ export async function loadBenchmarkAdjustedReturns(
         }`);
         failureRefs.push(messageRef("errors.benchmark.sourceFailure", {
           source: sourceLabelRef(selected),
-          detail: error instanceof Error ? errorDetail(error) : messageRef("errors.benchmark.unavailable"),
+          detail: error instanceof Error ? errorReason(error) : messageRef("errors.benchmark.unavailable"),
         }));
       }
     }

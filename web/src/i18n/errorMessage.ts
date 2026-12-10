@@ -18,12 +18,18 @@ export function providerErrorRef(error: { code: MarketDataErrorCode | "UNKNOWN_E
   return messageRef(PROVIDER_ERROR_KEY[error.code], { detail: error.message });
 }
 
-/** The text of an error for display: coded errors are translated, anything else is shown as is. */
+/** An error on its own line: coded errors are translated; anything else keeps its English text, labelled as an error in Chinese. */
 export function errorDetail(error: Error): MessageRef {
-  if (error instanceof AppError) return error.ref;
-  if (error instanceof MarketDataProviderError) return providerErrorRef(error);
-  return messageRef("errors.unknown", { detail: error.message });
+  return isCoded(error) ? codedRef(error) : messageRef("errors.unknown", { detail: error.message });
 }
+
+/** An error placed inside another message (after "Could not save: …"): like `errorDetail`, without the extra label. */
+export function errorReason(error: Error): MessageRef {
+  return isCoded(error) ? codedRef(error) : messageRef("errors.detail", { detail: error.message });
+}
+
+const isCoded = (error: Error) => error instanceof AppError || error instanceof MarketDataProviderError;
+const codedRef = (error: Error) => error instanceof AppError ? error.ref : providerErrorRef(error as MarketDataProviderError);
 
 /**
  * A status message for a failed action: the error's own message when there is
@@ -31,7 +37,7 @@ export function errorDetail(error: Error): MessageRef {
  */
 export function failureRef(error: unknown, fallback: MessageKey, withDetail?: MessageKey): MessageRef {
   if (!(error instanceof Error)) return messageRef(fallback);
-  return withDetail ? messageRef(withDetail, { detail: errorDetail(error) }) : errorDetail(error);
+  return withDetail ? messageRef(withDetail, { detail: errorReason(error) }) : errorDetail(error);
 }
 
 const PROVIDER_NAME_KEY: Record<string, MessageKey> = {

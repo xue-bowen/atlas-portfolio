@@ -26,6 +26,9 @@ IDs. Rows may arrive out of date order, but same-day rows retain file order.
 | `FEE` | `amountUsd`, `category` (`COMMISSION`, `ADR_FEE`, or `OTHER`) |
 | `IN_KIND_CONTRIBUTION` | `symbol`, `quantity`, `priceUsd`, `source` (`CASHBACK_REWARD`), `currency` (`USD`) |
 
+Column names and `type` values are English identifiers in every interface language; the
+Chinese UI does not change them.
+
 `note` is optional for every type. These are all supported column names:
 `id`, `occurredAt`, `accountId`, `type`, `amountCny`, `amountUsd`, `symbol`,
 `quantity`, `priceUsd`, `feeUsd`, `grossAmountUsd`, `withholdingTaxUsd`,

@@ -8,7 +8,7 @@ import { AppError } from "../domain/appError";
 import { validateLedgerTimeline } from "../domain/validateLedgerTimeline";
 import type { LedgerEvent } from "../domain/ledger";
 import { MarketDataProviderError } from "../domain/marketData";
-import { errorDetail, failureRef, providerNameRef } from "./errorMessage";
+import { errorDetail, errorReason, failureRef, providerNameRef } from "./errorMessage";
 import { createI18n, I18nContext } from "./i18nContext";
 import { translateRef } from "./translate";
 
@@ -51,13 +51,16 @@ describe("coded errors", () => {
     expect(translateRef("en", errorDetail(error))).toBe("HTTP 429 from provider.");
     const zh = translateRef("zh-Hans", errorDetail(error));
     expect(zh).toMatch(/[\u4e00-\u9fff]/);
-    expect(zh).toContain("HTTP 429 from provider.");
+    expect(zh).toBe("行情数据源请求次数已达上限，请稍后再试（HTTP 429 from provider.）。");
   });
 
   it("show uncoded errors as is in English and labelled in Chinese, and fall back for non-errors", () => {
     expect(translateRef("en", errorDetail(new Error("internal invariant")))).toBe("internal invariant");
     expect(translateRef("zh-Hans", errorDetail(new Error("internal invariant")))).toBe("出现错误：internal invariant");
     expect(translateRef("zh-Hans", failureRef("oops", "errors.ledgerLoad"))).toBe("无法加载本地账本。");
+    expect(translateRef("zh-Hans", errorReason(new Error("disk full")))).toBe("disk full");
+    expect(translateRef("zh-Hans", failureRef(new Error("disk full"), "status.importFailedUnknown", "status.importFailed")))
+      .toBe("无法导入此文件：disk full");
   });
 
   it("name known providers and show unknown ids as is", () => {

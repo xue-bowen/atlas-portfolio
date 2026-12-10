@@ -18,6 +18,10 @@ The source repository is https://github.com/xue-bowen/atlas-portfolio.
 - Every addition, edit, deletion, or full import is re-sorted by date and validated as one timeline before it is saved. Same-day events keep their original order.
 - Local backup and merge tools, described below.
 
+## Language
+
+The interface is available in English and Simplified Chinese. On first visit, a Chinese browser language (including zh-TW and zh-HK) shows Simplified Chinese; anything else shows English. Switch with the **中文 / English** toggle at the bottom of the left sidebar on desktop, or in the **More** menu and **Settings** on mobile. The choice is saved in this browser only and does not change the ledger, security profiles, or JSON backups; stored data such as notes keeps the text it was entered with. See [Interface language](docs/I18N.md).
+
 ## Live site
 
 The public site is https://xue-bowen.github.io/atlas-portfolio/. It does not require a sign-in. The ledger still lives only in that browser origin.

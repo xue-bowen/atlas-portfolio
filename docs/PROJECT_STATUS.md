@@ -1027,3 +1027,9 @@ further. Keep the market CSV browser control deferred and Yahoo optional for
 the verified static path. Re-run release checks after functional changes.
 A focused manual ledger review and local JSON backup remain required before
 substantial real history.
+
+On 2026-12-10 the interface-language work was completed on `feat/i18n-complete`
+(phases 2–5 of the i18n plan): every screen, form, status line, error and
+data-source name is available in English and Simplified Chinese, with a test
+that fails on raw user-visible English. Stored data, the backup schema (v3) and
+IndexedDB records are unchanged. See [interface language](I18N.md).
