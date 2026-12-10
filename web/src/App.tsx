@@ -79,6 +79,18 @@ import { addStockSplitEvent } from "./domain/addStockSplitEvent";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
 import { useI18n } from "./i18n/useI18n";
+import type { Locale } from "./i18n/locales";
+import { translateRef } from "./i18n/translate";
+import type { MessageKey } from "./i18n/messages";
+import { isOptionEvent } from "./domain/ledger";
+import { describeOptionEventRef } from "./domain/options/describeOptionEvent";
+import { errorMessageRef } from "./domain/options/optionErrors";
+import { calculateOptionsValuation } from "./domain/options/calculateOptionsValuation";
+import { OptionTradeForm } from "./components/options/OptionTradeForm";
+import { OptionSettlementForm } from "./components/options/OptionSettlementForm";
+import { OptionPositionsPanel } from "./components/options/OptionPositionsPanel";
+import { OptionsValueTile } from "./components/options/OptionsValueTile";
+import { useOptionMarks } from "./components/options/useOptionMarks";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -193,6 +205,8 @@ type ValuationFxRates = Partial<Record<ValuationFxKey, FxRateResolution>>;
 type ExpenseCategory = "ADR_FEE" | "OTHER";
 
 type TransactionEntryType =
+  | "OPTION_TRADE"
+  | "OPTION_SETTLEMENT"
   | "STOCK_SPLIT"
   | "BUY"
   | "SELL"
@@ -207,10 +221,13 @@ type TransactionEntryType =
 const transactionEntryOptions: Array<{
   type: TransactionEntryType;
   label: string;
+  labelKey?: MessageKey;
 }> = [
   { type: "BUY", label: "Buy security" },
   { type: "SELL", label: "Sell security" },
   { type: "STOCK_SPLIT", label: "Stock split / reverse split" },
+  { type: "OPTION_TRADE", label: "Option trade", labelKey: "options.entry.trade" },
+  { type: "OPTION_SETTLEMENT", label: "Option settlement", labelKey: "options.entry.settlement" },
   {
     type: "CNY_DEPOSIT",
     label: "CNY deposit",
@@ -304,7 +321,7 @@ function createLedgerEventId(prefix: string): string {
 }
 
 const portfolioValuationReasonLabels: Record<
-  PortfolioValuationUnavailableReason,
+  Exclude<PortfolioValuationUnavailableReason, "OPTION_MARK_MISSING">,
   string
 > = {
   CASH_VALUATION_INCOMPLETE: "a non-zero cash currency lacks an FX rate",
@@ -345,7 +362,8 @@ function inKindContributionInputKey(
   return `${event.occurredAt}:${event.quantity}:${event.priceUsd}`;
 }
 
-function describeEvent(event: LedgerEvent): string {
+function describeEvent(event: LedgerEvent, locale: Locale = "en"): string {
+  if (isOptionEvent(event)) return translateRef(locale, describeOptionEventRef(event));
   switch (event.type) {
     case "CNY_DEPOSIT":
       return `Deposit ¥${event.amountCny.toFixed(2)}`;
@@ -385,7 +403,7 @@ function describeEvent(event: LedgerEvent): string {
 }
 
 export default function App() {
-  const { t } = useI18n();
+  const { t, tRef, locale } = useI18n();
   const [ledger, setLedger] = useState<LedgerEvent[]>([]);
   const [isPersonalLedger, setIsPersonalLedger] = useState(false);
   const [ledgerLoadState, setLedgerLoadState] = useState<
@@ -641,11 +659,13 @@ export default function App() {
     ),
   ].sort((left, right) => left.localeCompare(right));
   const securityProfiles = securityProfileRegistry.profiles;
+  const optionMarks = useOptionMarks(ledger.some(isOptionEvent));
   const historyEndingDate = historicalPerformanceEndDate(previousLocalDate(), completedUsCloseDate());
   const { view: historyView, recalculate: recalculateHistory } = useHistoricalPerformance({
     ledger,
     profiles: securityProfiles,
     endingDate: historyEndingDate,
+    optionMarks: optionMarks.marks,
     enabled:
       isPersonalLedger &&
       ledgerLoadState.status === "READY" &&
@@ -670,9 +690,20 @@ export default function App() {
     hkdCnyRate: valuationFxRates.HKD_CNY?.rate.rate,
     usdCnyRate: valuationFxRates.USD_CNY?.rate.rate,
   });
+  const optionsValuation = calculateOptionsValuation({
+    optionPositions: balances.optionPositions,
+    stockPositions: balances.positions,
+    usdCash: balances.usdCash,
+    date: currentLocalDate(),
+    ledger,
+    marks: optionMarks.marks,
+    securityMappings: securityProfiles,
+    securityQuotes: resolvedSecurityQuotes,
+  });
   const portfolioValuation = calculatePortfolioValuation({
     cashValuation,
     holdingsValuation,
+    optionsValuation,
     usdCnyRate: valuationFxRates.USD_CNY?.rate.rate,
   });
   const performanceAsOfDate = [
@@ -1108,11 +1139,14 @@ export default function App() {
       const requestId = holdingsQuoteRequestId.current + 1;
       holdingsQuoteRequestId.current = requestId;
 
-      const openPositionSymbols = new Set(
-        calculateBalances(ledger).positions.map((position) =>
+      const currentBalances = calculateBalances(ledger);
+      const openPositionSymbols = new Set([
+        ...currentBalances.positions.map((position) =>
           position.symbol.toUpperCase(),
         ),
-      );
+        // Underlyings of open options give intrinsic values and moneyness.
+        ...currentBalances.optionPositions.map((option) => option.contract.underlying),
+      ]);
       const mappedOpenPositions = securityProfileRegistry.profiles.filter(
         (profile) => openPositionSymbols.has(profile.positionSymbol),
       );
@@ -1722,6 +1756,7 @@ export default function App() {
     const backupJson = serializePortfolioBackup(
       ledger,
       securityProfileRegistry.profiles,
+      optionMarks.marks,
     );
     const backupBlob = new Blob([backupJson], {
       type: "application/json",
@@ -1750,6 +1785,9 @@ export default function App() {
       const importedBackup = parsePortfolioBackup(await backupFile.text());
 
       const importedLedger = await personalLedgerStore.write(importedBackup.ledger);
+      if (importedBackup.optionMarks) {
+        await optionMarks.replaceMarks(importedBackup.optionMarks);
+      }
       window.localStorage.setItem(LEDGER_MIGRATION_MARKER_KEY, "true");
       if (importedBackup.securityProfiles.length > 0) {
         const importedProfiles = saveSecurityProfiles(
@@ -1807,7 +1845,8 @@ export default function App() {
         ignoredProfileCount: backup.securityProfiles.length,
       });
     } catch (error) {
-      setLedgerMergeError(error instanceof Error ? error.message : "Could not preview this import.");
+      const ref = errorMessageRef(error);
+      setLedgerMergeError(ref ? tRef(ref) : error instanceof Error ? error.message : "Could not preview this import.");
     } finally {
       fileInput.value = "";
     }
@@ -1858,7 +1897,7 @@ export default function App() {
     }
 
     const confirmed = window.confirm(
-      `Delete ${describeEvent(selectedLedgerEvent)} on ${selectedLedgerEvent.occurredAt}? Atlas will recalculate the entire remaining ledger.`,
+      `Delete ${describeEvent(selectedLedgerEvent, locale)} on ${selectedLedgerEvent.occurredAt}? Atlas will recalculate the entire remaining ledger.`,
     );
 
     if (!confirmed) {
@@ -1980,7 +2019,7 @@ export default function App() {
                   <option value="">Choose a transaction type</option>
                   {transactionEntryOptions.map((option) => (
                     <option key={option.type} value={option.type}>
-                      {option.label} · unified flow
+                      {option.labelKey ? t(option.labelKey) : option.label} · unified flow
                     </option>
                   ))}
                 </select>
@@ -1995,6 +2034,21 @@ export default function App() {
                     setMessage("Stock split saved. Holdings, costs and historical performance will use the updated ledger.");
                     return true;
                   }}
+                />
+              )}
+
+              {selectedTransactionType === "OPTION_TRADE" && (
+                <OptionTradeForm
+                  ledger={ledger}
+                  initialDate={currentLocalDate()}
+                  onSave={(event) => persistLedgerChanges([...ledger, event])}
+                />
+              )}
+
+              {selectedTransactionType === "OPTION_SETTLEMENT" && (
+                <OptionSettlementForm
+                  ledger={ledger}
+                  onSave={(event) => persistLedgerChanges([...ledger, event])}
                 />
               )}
 
@@ -3458,7 +3512,7 @@ export default function App() {
             {pendingLedgerMerge.preview.added.length > 0 && (
               <ol>
                 {pendingLedgerMerge.preview.added.slice(0, 10).map((event) => (
-                  <li key={event.id}>{event.occurredAt} · {describeEvent(event)}</li>
+                  <li key={event.id}>{event.occurredAt} · {describeEvent(event, locale)}</li>
                 ))}
               </ol>
             )}
@@ -3547,6 +3601,7 @@ export default function App() {
                 : "USD/CNY rate unavailable"}
             </small>
           </div>
+          <OptionsValueTile valuation={optionsValuation} portfolioValuation={portfolioValuation} />
           <div>
             <dt>Security close date</dt>
             <dd>{securityQuoteDateRange}</dd>
@@ -3570,7 +3625,11 @@ export default function App() {
           <p className="portfolio-valuation-warning" role="status">
             Complete total unavailable because {" "}
             {portfolioValuation.unavailableReasons
-              .map((reason) => portfolioValuationReasonLabels[reason])
+              .map((reason) =>
+                reason === "OPTION_MARK_MISSING"
+                  ? t("options.valuation.reasonMarkMissing")
+                  : portfolioValuationReasonLabels[reason],
+              )
               .join("; ")}.
           </p>
         )}
@@ -4237,6 +4296,15 @@ export default function App() {
         )}
       </section>
 
+      <OptionPositionsPanel
+        valuation={optionsValuation}
+        valuationDate={currentLocalDate()}
+        marks={optionMarks.marks}
+        marksError={optionMarks.error}
+        onSaveMark={optionMarks.saveMark}
+        onDeleteMark={optionMarks.deleteMark}
+      />
+
       <section className="ledger-section" aria-labelledby="ledger-heading">
         <h2 id="ledger-heading">
           {isPersonalLedger ? "Personal ledger" : "Anonymous test ledger"}
@@ -4246,7 +4314,7 @@ export default function App() {
         ) : (
           <LedgerEventList
             events={ledger}
-            describe={describeEvent}
+            describe={(event) => describeEvent(event, locale)}
             selectable={isPersonalLedger}
             selectedEventId={selectedLedgerEventId}
             onSelect={(eventId) => {
@@ -4265,7 +4333,7 @@ export default function App() {
               <div>
                 <p className="section-eyebrow">Transaction detail</p>
                 <h3 id="transaction-detail-heading">
-                  {describeEvent(selectedLedgerEvent)}
+                  {describeEvent(selectedLedgerEvent, locale)}
                 </h3>
               </div>
               <button

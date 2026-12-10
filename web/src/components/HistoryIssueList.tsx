@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n/useI18n";
 import type { ValuationIssueGroup } from "../domain/historicalValuationCoverage";
 
 const kindLabels: Record<string, string> = {
@@ -14,13 +15,14 @@ interface HistoryIssueListProps {
 
 /** One line per kind+symbol instead of one line per date. */
 export function HistoryIssueList({ groups, limit = 5 }: HistoryIssueListProps) {
+  const { t } = useI18n();
   return (
     <>
       <ul className="performance-issue-list">
         {groups.slice(0, limit).map((group) => (
           <li key={`${group.kind}:${group.symbol ?? ""}`}>
             <strong>
-              {kindLabels[group.kind] ?? group.kind}
+              {group.kind === "OPTION_MARK" ? t("options.history.markMissing") : kindLabels[group.kind] ?? group.kind}
               {group.symbol ? ` · ${group.symbol}` : ""}
             </strong>
             {" — "}

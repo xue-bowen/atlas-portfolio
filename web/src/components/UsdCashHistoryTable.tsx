@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useI18n } from "../i18n/useI18n";
+import { isOptionEventType } from "../domain/ledger";
 import type { UsdCashTransaction } from "../domain/calculateUsdCashHistory";
 import { MonthFilter, PagedListFooter } from "./PagedListControls";
 import {
@@ -21,6 +23,7 @@ export function UsdCashHistoryTable({
   formatUsd,
   pageSize = DEFAULT_PAGE_SIZE,
 }: UsdCashHistoryTableProps) {
+  const { t, tRef } = useI18n();
   const [month, setMonth] = useState("");
   const [requested, setRequested] = useState(pageSize);
   const filtered = newestFirst(transactions).filter(
@@ -55,8 +58,8 @@ export function UsdCashHistoryTable({
             {filtered.slice(0, shown).map((transaction) => (
               <tr key={transaction.id}>
                 <td>{transaction.occurredAt}</td>
-                <td>{transaction.eventType}</td>
-                <td>{transaction.description}</td>
+                <td>{isOptionEventType(transaction.eventType) ? t(`options.eventType.${transaction.eventType}`) : transaction.eventType}</td>
+                <td>{transaction.descriptionRef ? tRef(transaction.descriptionRef) : transaction.description}</td>
                 <td>{transaction.inflowUsd > 0 ? formatUsd(transaction.inflowUsd) : "—"}</td>
                 <td>{transaction.outflowUsd > 0 ? formatUsd(transaction.outflowUsd) : "—"}</td>
                 <td>{formatUsd(transaction.balanceUsd)}</td>

@@ -6,7 +6,9 @@ import {
   ledgerEditValues,
   replaceLedgerEvent,
 } from "../domain/editLedgerEvent";
-import type { LedgerEvent } from "../domain/ledger";
+import { isOptionEvent, type LedgerEvent } from "../domain/ledger";
+import { useI18n } from "../i18n/useI18n";
+import { errorMessageRef } from "../domain/options/optionErrors";
 
 const money = (value: number, currency = "USD") =>
   new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
@@ -19,6 +21,7 @@ interface Props {
 }
 
 export function TransactionEditor({ event, ledger, onSave, onCancel }: Props) {
+  const { t, tRef } = useI18n();
   const [values, setValues] = useState(() => ledgerEditValues(event));
   const [saveError, setSaveError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
@@ -31,8 +34,10 @@ export function TransactionEditor({ event, ledger, onSave, onCancel }: Props) {
     replacement = buildLedgerEdit(event, values);
     projected = calculateBalances(replaceLedgerEvent(ledger, replacement));
   } catch (cause) {
-    error =
-      cause instanceof Error
+    const ref = errorMessageRef(cause);
+    error = ref
+      ? tRef(ref)
+      : cause instanceof Error
         ? cause.message
         : "This edit would make the ledger invalid.";
   }
@@ -89,16 +94,17 @@ export function TransactionEditor({ event, ledger, onSave, onCancel }: Props) {
           </label>
           <label>
             Transaction type
-            <input value={event.type} readOnly />
+            <input value={isOptionEvent(event) ? t(`options.eventType.${event.type}`) : event.type} readOnly />
           </label>
         </div>
       </fieldset>
       <fieldset>
         <legend>Transaction details</legend>
+        {isOptionEvent(event) && <p>{t("options.edit.identityLocked")}</p>}
         <div className="transaction-form-grid">
           {fields.map((field) => (
             <label key={field.key}>
-              {field.label}
+              {field.labelKey ? t(field.labelKey) : field.label}
               {field.kind === "select" ? (
                 <select
                   value={values[field.key]}
