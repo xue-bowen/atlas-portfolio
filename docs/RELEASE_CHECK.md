@@ -33,6 +33,11 @@ npm run preview -- --base=/atlas-portfolio/ --host 127.0.0.1 --port 5275 --stric
    tables, performance charts, backup controls, horizontal overflow, and the
    browser console. Restore the default viewport and stop temporary servers.
 
+7. Switch **中文 / English** on desktop and at 390 px: every screen changes language,
+   `<html lang>` follows (`zh-Hans` / `en`), a reload keeps the choice, and the
+   exported JSON has the same
+   contents in both languages (only the export time differs).
+
 If a provider is unavailable, preserve that result as a failed live check;
 invented network responses cannot establish release readiness.
 

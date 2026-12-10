@@ -38,18 +38,21 @@ describe("message dictionaries", () => {
   });
 
   it("only reuse English text in zh-Hans where it is deliberately the same (brand, bilingual labels)", () => {
-    const allowed = new Set(["app.name", "language.heading"]);
+    const allowed = new Set(["app.name", "language.heading", "assetType.ETF", "dataSource.named", "errors.detail"]);
     const zh = new Map(zhEntries);
     for (const [key, value] of enEntries) {
       if (zh.get(key) === value) expect(allowed.has(key), key).toBe(true);
     }
   });
 
-  it("contains Chinese characters in translated values", () => {
+  it("contains Chinese characters in translated values that have words", () => {
     const zh = new Map(zhEntries);
     for (const [key] of enEntries) {
-      if (key === "app.name") continue;
-      expect(zh.get(key), key).toMatch(/\p{Script=Han}/u);
+      if (key === "app.name" || key === "assetType.ETF") continue;
+      const value = zh.get(key) ?? "";
+      // Pure placeholder/punctuation templates such as "{category}：{amount}" need no Han text.
+      if (!/[A-Za-z]/.test(value.replace(/\{\w+\}/g, ""))) continue;
+      expect(value, key).toMatch(/\p{Script=Han}/u);
     }
   });
 

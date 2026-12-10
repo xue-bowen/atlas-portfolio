@@ -1,3 +1,5 @@
+import { AppError } from "../domain/appError";
+
 import type { LedgerEvent } from "../domain/ledger";
 import { sortLedgerEventsChronologically } from "../domain/sortLedgerEvents";
 import type { IndexedDbLedgerStore } from "./indexedDbLedgerStore";
@@ -30,18 +32,14 @@ export async function loadOrMigrateLedger(
   }
 
   if (legacy.getItem(LEDGER_MIGRATION_MARKER_KEY) === "true") {
-    throw new Error(
-      "The IndexedDB personal ledger is missing after migration. Restore a JSON backup before entering new transactions.",
-    );
+    throw new AppError("errors.migration.ledgerMissing");
   }
 
   const rawLedger = legacy.getItem(LEGACY_LEDGER_STORAGE_KEY);
   const wasPersonal = legacy.getItem(LEGACY_PERSONAL_LEDGER_KEY) === "true";
   if (rawLedger === null) {
     if (wasPersonal) {
-      throw new Error(
-        "The legacy personal-ledger flag exists but its transactions are missing. Restore a JSON backup.",
-      );
+      throw new AppError("errors.migration.legacyMissing");
     }
     return { status: "DEMO", ledger: sortLedgerEventsChronologically(sampleLedger) };
   }
@@ -50,10 +48,10 @@ export async function loadOrMigrateLedger(
   try {
     parsed = JSON.parse(rawLedger);
   } catch {
-    throw new Error("The legacy ledger JSON is invalid. Restore a JSON backup.");
+    throw new AppError("errors.migration.legacyInvalidJson");
   }
   if (!Array.isArray(parsed)) {
-    throw new Error("The legacy ledger is not a transaction array. Restore a JSON backup.");
+    throw new AppError("errors.migration.legacyNotArray");
   }
 
   const validatedLedger = parsePortfolioBackup(rawLedger).ledger;

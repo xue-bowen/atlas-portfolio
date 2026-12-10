@@ -1,3 +1,4 @@
+import { messageRef, type MessageRef } from "../i18n/translate";
 import { calculateCnyPerformanceSeries, type CnyPerformancePoint } from "../domain/calculateCnyPerformanceSeries";
 import { calculateDailyPortfolioSnapshots } from "../domain/calculateDailyPortfolioSnapshots";
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
@@ -51,7 +52,7 @@ export interface ReadyHistoricalPerformance {
 
 export type HistoricalPerformanceResult =
   | ReadyHistoricalPerformance
-  | { status: "UNAVAILABLE"; reasons: string[]; issueGroups: ValuationIssueGroup[] };
+  | { status: "UNAVAILABLE"; reasons: MessageRef[]; issueGroups: ValuationIssueGroup[] };
 
 export function historicalPerformanceEndDate(previousLocalDate: string, completedUsCloseDate: string): string {
   return [previousLocalDate, completedUsCloseDate].sort()[0];
@@ -68,7 +69,7 @@ export async function calculateHistoricalPerformance(
   if (dates.length < 2) {
     return {
       status: "UNAVAILABLE",
-      reasons: ["At least one completed close after the first ledger date is needed."],
+      reasons: [messageRef("errors.history.needsClose")],
       issueGroups: [],
     };
   }
@@ -92,7 +93,8 @@ export async function calculateHistoricalPerformance(
     if (inputs.length < 2) {
       return {
         status: "UNAVAILABLE",
-        reasons: issueGroups.map((group) => group.message),
+        reasons: issueGroups.map((group) =>
+          group.detail ?? messageRef("dataSource.named", { name: group.message })),
         issueGroups,
       };
     }

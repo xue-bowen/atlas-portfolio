@@ -1,3 +1,7 @@
+import { AppError } from "../domain/appError";
+import { errorReason } from "../i18n/errorMessage";
+import type { MessageKey } from "../i18n/messages";
+import { messageRef, type MessageRef } from "../i18n/translate";
 import {
   isCalendarDate,
   type SecurityIdentifier,
@@ -23,7 +27,10 @@ export interface BenchmarkAdjustedObservation {
 }
 
 export interface BenchmarkAdjustedPriceSource {
+  /** English display name, also stored with saved results. */
   readonly label?: string;
+  /** Dictionary key for the display name, so it shows in the UI language. */
+  readonly labelKey?: MessageKey;
   getLatestOnOrBefore(
     security: SecurityIdentifier,
     date: string,
@@ -42,11 +49,19 @@ export type BenchmarkAdjustedReturn =
       adjustedReturn: number;
       startCloseDate: string;
       endCloseDate: string;
+      /** English source name (kept so results saved before i18n still display). */
       source: string;
+      sourceRef?: MessageRef;
       /** Adjusted closes on or before each requested series date, same source as the return. */
       series?: BenchmarkSeriesPoint[];
     }
-  | { status: "UNAVAILABLE"; symbol: BenchmarkSymbol; reason: string };
+  | {
+      status: "UNAVAILABLE";
+      symbol: BenchmarkSymbol;
+      /** English reason, kept for older saved results and logs. */
+      reason: string;
+      reasonRefs?: MessageRef[];
+    };
 
 function validAdjustedClose(
   observation: BenchmarkAdjustedObservation | undefined,
@@ -84,6 +99,7 @@ export async function loadBenchmarkAdjustedReturns(
 
   return Promise.all(BENCHMARKS.map(async ({ symbol, security }) => {
     const failures: string[] = [];
+    const failureRefs: MessageRef[] = [];
     for (const selected of candidates) {
       try {
         const [start, end] = await Promise.all([
@@ -94,14 +110,14 @@ export async function loadBenchmarkAdjustedReturns(
         // separate providers must never be combined in one return ratio.
         if (!validAdjustedClose(start, security, startDate) ||
           !validAdjustedClose(end, security, endDate)) {
-          throw new Error("Dividend-adjusted daily closes are missing for this period.");
+          throw new AppError("errors.benchmark.missingCloses");
         }
         if (start.date >= end.date) {
-          throw new Error("The comparison period needs two distinct benchmark closes.");
+          throw new AppError("errors.benchmark.sameClose");
         }
         const adjustedReturn = end.adjustedCloseUsd / start.adjustedCloseUsd - 1;
         if (!Number.isFinite(adjustedReturn)) {
-          throw new Error("Adjusted benchmark return is invalid.");
+          throw new AppError("errors.benchmark.invalidReturn");
         }
         const series = seriesDates
           ? await loadSeries(selected, security, seriesDates)
@@ -113,16 +129,32 @@ export async function loadBenchmarkAdjustedReturns(
           startCloseDate: start.date,
           endCloseDate: end.date,
           source: selected.label ?? "Local imported adjusted closes",
+          sourceRef: sourceLabelRef(selected),
           ...(series ? { series } : {}),
         };
       } catch (error) {
         failures.push(`${selected.label ?? "Local imported adjusted closes"}: ${
           error instanceof Error ? error.message : "Adjusted benchmark close unavailable."
         }`);
+        failureRefs.push(messageRef("errors.benchmark.sourceFailure", {
+          source: sourceLabelRef(selected),
+          detail: error instanceof Error ? errorReason(error) : messageRef("errors.benchmark.unavailable"),
+        }));
       }
     }
-    return { status: "UNAVAILABLE" as const, symbol, reason: failures.join(" ") };
+    return {
+      status: "UNAVAILABLE" as const,
+      symbol,
+      reason: failures.join(" "),
+      reasonRefs: failureRefs,
+    };
   }));
+}
+
+function sourceLabelRef(source: BenchmarkAdjustedPriceSource): MessageRef {
+  if (source.labelKey) return messageRef(source.labelKey);
+  if (source.label) return messageRef("dataSource.named", { name: source.label });
+  return messageRef("dataSource.benchmark.imported");
 }
 
 async function loadSeries(
