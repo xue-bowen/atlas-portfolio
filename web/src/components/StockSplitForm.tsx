@@ -2,6 +2,9 @@ import { useState, type FormEvent } from "react";
 import { calculateBalances } from "../domain/calculateBalances";
 import { addStockSplitEvent } from "../domain/addStockSplitEvent";
 import type { LedgerEvent, StockSplit } from "../domain/ledger";
+import { failureRef } from "../i18n/errorMessage";
+import { messageRef, type MessageRef } from "../i18n/translate";
+import { useI18n } from "../i18n/useI18n";
 
 const usd = (value: number) => new Intl.NumberFormat("en-US", {
   style: "currency", currency: "USD",
@@ -14,13 +17,14 @@ interface Props {
 }
 
 export function StockSplitForm({ ledger, initialDate, onSave }: Props) {
+  const { t, tRef } = useI18n();
   const [date, setDate] = useState(initialDate);
   const [symbol, setSymbol] = useState("");
   const [newShares, setNewShares] = useState("");
   const [oldShares, setOldShares] = useState("1");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const [saveError, setSaveError] = useState<MessageRef | null>(null);
   const current = calculateBalances(ledger);
   const event: StockSplit = {
     id: "split-preview", accountId: "personal-main", type: "STOCK_SPLIT",
@@ -28,12 +32,12 @@ export function StockSplitForm({ ledger, initialDate, onSave }: Props) {
     newShares: Number(newShares), oldShares: Number(oldShares), note: note.trim() || undefined,
   };
   let projected: ReturnType<typeof calculateBalances> | undefined;
-  let error = "";
+  let error: MessageRef | undefined;
   if (date && event.symbol && newShares && oldShares) {
     try {
       projected = calculateBalances(addStockSplitEvent(ledger, event));
     } catch (cause) {
-      error = cause instanceof Error ? cause.message : "This split would make the ledger invalid.";
+      error = failureRef(cause, "split.invalid");
     }
   }
   const before = current.positions.find((position) => position.symbol === event.symbol);
@@ -43,66 +47,63 @@ export function StockSplitForm({ ledger, initialDate, onSave }: Props) {
     submitEvent.preventDefault();
     if (!projected || error || saving) return;
     setSaving(true);
-    setSaveError("");
+    setSaveError(null);
     try {
       if (await onSave({ ...event, id: `split-${crypto.randomUUID()}` })) {
         setNewShares("");
         setNote("");
       } else {
-        setSaveError("Split was not saved. Review the message in Transactions.");
+        setSaveError(messageRef("split.notSaved"));
       }
     } catch (cause) {
-      setSaveError(cause instanceof Error ? cause.message : "Split could not be saved.");
+      setSaveError(failureRef(cause, "split.saveFailed"));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form className="unified-transaction-form" aria-label="Record stock split" onSubmit={submit}>
-      <div className="transaction-flow-heading"><span>2. Enter details</span><h3>Stock split / reverse split</h3></div>
+    <form className="unified-transaction-form" aria-label={t("split.aria")} onSubmit={submit}>
+      <div className="transaction-flow-heading"><span>{t("form.step2")}</span><h3>{t("split.heading")}</h3></div>
       <p>
-        Enter the effective date and the new shares received for each number of old shares.
-        For a 4-for-1 split, enter 4 new and 1 old. For a 1-for-10 reverse split, enter 1 new and 10 old.
+        {t("split.intro")}
       </p>
       <p>
-        Total cost and cash stay unchanged on the effective date. Later sales and valuations
-        are recalculated. The split is inserted before trades on that date. Fractional shares
-        are retained; cash paid instead of fractional shares and other corporate actions need separate support.
+        {t("split.rules")}
       </p>
       <fieldset>
-        <legend>Basic information</legend>
+        <legend>{t("form.basicInfo")}</legend>
         <div className="transaction-form-grid">
-          <label>Effective date<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
-          <label>Account<input value="personal-main" readOnly /></label>
-          <label>Symbol<input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="e.g. NVDA" required /></label>
+          <label>{t("split.effectiveDate")}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+          <label>{t("common.account")}<input value="personal-main" readOnly /></label>
+          <label>{t("common.symbol")}<input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder={t("form.example", { value: "NVDA" })} required /></label>
         </div>
       </fieldset>
       <fieldset>
-        <legend>Split ratio</legend>
+        <legend>{t("split.ratio")}</legend>
         <div className="transaction-form-grid">
-          <label>New shares<input type="number" value={newShares} min="1" step="1" onChange={(e) => setNewShares(e.target.value)} required /></label>
-          <label>Old shares<input type="number" value={oldShares} min="1" step="1" onChange={(e) => setOldShares(e.target.value)} required /></label>
-          <label>Note (optional)<textarea value={note} onChange={(e) => setNote(e.target.value)} /></label>
+          <label>{t("split.newShares")}<input type="number" value={newShares} min="1" step="1" onChange={(e) => setNewShares(e.target.value)} required /></label>
+          <label>{t("split.oldShares")}<input type="number" value={oldShares} min="1" step="1" onChange={(e) => setOldShares(e.target.value)} required /></label>
+          <label>{t("form.noteOptional")}<textarea value={note} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
       </fieldset>
-      <section className="transaction-impact-preview" aria-label="Split impact preview">
-        <h3>3. Preview after recalculation</h3>
-        {error ? <p role="alert">{error}</p> : !projected ? <p>Complete the details to preview the split.</p> : (
+      <section className="transaction-impact-preview" aria-label={t("split.previewAria")}>
+        <h3>{t("form.step3Recalculated")}</h3>
+        {error ? <p role="alert">{tRef(error)}</p> : !projected ? <p>{t("split.incomplete")}</p> : (
           <>
-            <p>{event.symbol}: {event.newShares} new for {event.oldShares} old shares. Preview includes later transactions.</p>
+            <p>{t("split.summary", { symbol: event.symbol, newShares: event.newShares, oldShares: event.oldShares })}</p>
             <dl>
-              <div><dt>Shares</dt><dd>{before?.quantity ?? 0} → {after?.quantity ?? 0}</dd></div>
-              <div><dt>Remaining cost</dt><dd>{usd(before?.costUsd ?? 0)} → {usd(after?.costUsd ?? 0)}</dd></div>
-              <div><dt>Average cost</dt><dd>{before ? usd(before.costUsd / before.quantity) : "—"} → {after ? usd(after.costUsd / after.quantity) : "—"}</dd></div>
-              <div><dt>USD cash</dt><dd>{usd(current.usdCash)} → {usd(projected.usdCash)}</dd></div>
-              <div><dt>Realized P&amp;L</dt><dd>{usd(current.realizedPnlUsd)} → {usd(projected.realizedPnlUsd)}</dd></div>
+              <div><dt>{t("common.shares")}</dt><dd>{before?.quantity ?? 0} → {after?.quantity ?? 0}</dd></div>
+              <div><dt>{t("split.remainingCost")}</dt><dd>{usd(before?.costUsd ?? 0)} → {usd(after?.costUsd ?? 0)}</dd></div>
+              <div><dt>{t("common.averageCost")}</dt><dd>{before ? usd(before.costUsd / before.quantity) : "—"} → {after ? usd(after.costUsd / after.quantity) : "—"}</dd></div>
+              <div><dt>{t("common.usdCash")}</dt><dd>{usd(current.usdCash)} → {usd(projected.usdCash)}</dd></div>
+              <div><dt>{t("common.realizedPnl")}</dt><dd>{usd(current.realizedPnlUsd)} → {usd(projected.realizedPnlUsd)}</dd></div>
             </dl>
           </>
         )}
       </section>
-      {saveError && <p role="alert">{saveError}</p>}
-      <button type="submit" disabled={!projected || Boolean(error) || saving}>{saving ? "Saving…" : "Confirm and save split"}</button>
+      {saveError && <p role="alert">{tRef(saveError)}</p>}
+      <button type="submit" disabled={!projected || Boolean(error) || saving}>{saving ? t("form.saving") : t("split.save")}</button>
     </form>
   );
 }

@@ -1,40 +1,48 @@
+import type { MessageKey } from "../i18n/messages";
 import type { LedgerEvent } from "./ledger";
 import { validateLedgerTimeline } from "./validateLedgerTimeline";
 import { isValidStockSplitRatio } from "./stockSplit";
 
 export interface EditField {
   key: string;
+  /** English label, used in validation messages. */
   label: string;
+  labelKey: MessageKey;
   kind: "number" | "text" | "select";
   allowZero?: boolean;
   options?: string[];
 }
 
-const symbol: EditField = { key: "symbol", label: "Symbol", kind: "text" };
+const symbol: EditField = { key: "symbol", label: "Symbol", labelKey: "common.symbol", kind: "text" };
 const quantity: EditField = {
   key: "quantity",
   label: "Quantity",
+  labelKey: "form.quantity",
   kind: "number",
 };
 const price: EditField = {
   key: "priceUsd",
   label: "Price (USD per share)",
+  labelKey: "form.priceUsd",
   kind: "number",
 };
 const fee: EditField = {
   key: "feeUsd",
   label: "Fee (USD)",
+  labelKey: "form.feeUsd",
   kind: "number",
   allowZero: true,
 };
 const cny: EditField = {
   key: "amountCny",
   label: "Amount (CNY)",
+  labelKey: "editor.amountCny",
   kind: "number",
 };
 const usd: EditField = {
   key: "amountUsd",
   label: "Amount (USD)",
+  labelKey: "editor.amountUsd",
   kind: "number",
 };
 
@@ -53,16 +61,17 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
       return [symbol, quantity, price];
     case "STOCK_SPLIT":
       return [symbol,
-        { key: "newShares", label: "New shares", kind: "number" },
-        { key: "oldShares", label: "Old shares", kind: "number" },
+        { key: "newShares", label: "New shares", labelKey: "split.newShares", kind: "number" },
+        { key: "oldShares", label: "Old shares", labelKey: "split.oldShares", kind: "number" },
       ];
     case "DIVIDEND":
       return [
         symbol,
-        { key: "grossAmountUsd", label: "Gross amount (USD)", kind: "number" },
+        { key: "grossAmountUsd", label: "Gross amount (USD)", labelKey: "dividend.grossUsd", kind: "number" },
         {
           key: "withholdingTaxUsd",
           label: "Withholding tax (USD)",
+          labelKey: "dividend.withholdingUsd",
           kind: "number",
           allowZero: true,
         },
@@ -74,12 +83,14 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
             {
               key: "currency",
               label: "Currency",
+              labelKey: "form.currency",
               kind: "select",
               options: ["CNY", "HKD", "USD"],
             },
             {
               key: "amount",
               label: "Amount received after tax",
+              labelKey: "editor.amountAfterTax",
               kind: "number",
             },
           ];
@@ -89,6 +100,7 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
         {
           key: "category",
           label: "Expense category",
+          labelKey: "expense.category",
           kind: "select",
           options: ["COMMISSION", "ADR_FEE", "OTHER"],
         },
