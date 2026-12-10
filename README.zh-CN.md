@@ -121,4 +121,4 @@ Yahoo Worker 位于 `workers/yahoo-chart`，公开地址为 `https://atlas-yahoo
 
 ## 许可证
 
-项目源码采用 [MIT License](LICENSE)。第三方行情、汇率和外部网站内容不属于本项目许可证授权范围。
+项目源码采用 [MIT License](LICENSE)。自托管的 Inter 字体（`web/src/fonts/`）单独采用 [SIL Open Font License](web/src/fonts/OFL.txt)，不属于 MIT 授权。第三方行情、汇率和外部网站内容也不属于上述许可证的授权范围。
