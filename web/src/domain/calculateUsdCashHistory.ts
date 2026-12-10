@@ -1,6 +1,7 @@
 import { messageRef, type MessageRef } from "../i18n/translate";
 import type { LedgerEvent } from "./ledger";
 import { sortLedgerEventsChronologically } from "./sortLedgerEvents";
+import { describeOptionEventRef } from "./options/describeOptionEvent";
 
 export interface UsdCashTransaction {
   id: string;
@@ -15,6 +16,10 @@ export interface UsdCashTransaction {
 interface UsdCashMovement {
   amountUsd: number;
   description: MessageRef;
+}
+
+function optionMovement(amountUsd: number, ref: MessageRef): UsdCashMovement {
+  return { amountUsd, description: ref };
 }
 
 function getUsdCashMovement(
@@ -72,10 +77,30 @@ function getUsdCashMovement(
         description: messageRef(`feeCategory.${event.category}`),
       };
 
+    case "OPTION_TRADE": {
+      const amount = event.contracts * event.multiplier * event.premiumUsd;
+      const buys = event.action === "BUY_TO_OPEN" || event.action === "BUY_TO_CLOSE";
+      return optionMovement(
+        buys ? -(amount + event.feeUsd) : amount - event.feeUsd,
+        describeOptionEventRef(event),
+      );
+    }
+
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT": {
+      const notional = event.contracts * event.multiplier * event.strike;
+      const buysShares = (event.type === "OPTION_EXERCISE") === (event.right === "CALL");
+      return optionMovement(
+        buysShares ? -(notional + event.feeUsd) : notional - event.feeUsd,
+        describeOptionEventRef(event),
+      );
+    }
+
     case "CNY_DEPOSIT":
     case "CNY_WITHDRAWAL":
     case "IN_KIND_CONTRIBUTION":
     case "STOCK_SPLIT":
+    case "OPTION_EXPIRATION":
       return undefined;
   }
 }

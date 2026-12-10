@@ -4,6 +4,9 @@ Atlas Portfolio has no sign-in, cloud ledger, or application analytics service.
 The static web app runs calculations in the browser. Personal transactions are
 stored in IndexedDB; security profiles and the one-time migration marker use
 localStorage. Market-data cache records use a separate IndexedDB database.
+Manual option marks use their own IndexedDB database
+(`atlas-portfolio-option-marks`), created only once the ledger has an option
+event; they are included in the JSON backup (schema v4).
 The last successful historical-performance result (chart points and benchmark
 returns derived from the ledger) is kept in localStorage under
 `atlas-portfolio.historical-performance.v1` with a hash of its inputs, so the

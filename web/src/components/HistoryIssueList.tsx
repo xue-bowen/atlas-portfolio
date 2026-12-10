@@ -15,7 +15,7 @@ export function HistoryIssueList({ groups, limit = 5 }: HistoryIssueListProps) {
         {groups.slice(0, limit).map((group) => (
           <li key={`${group.kind}:${group.symbol ?? ""}`}>
             <strong>
-              {t(`issues.kind.${group.kind}`)}
+              {group.kind === "OPTION_MARK" ? t("options.history.markMissing") : t(`issues.kind.${group.kind}`)}
               {group.symbol ? ` · ${group.symbol}` : ""}
             </strong>
             {" — "}

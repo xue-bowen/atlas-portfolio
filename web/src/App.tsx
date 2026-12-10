@@ -83,6 +83,13 @@ import type { MessageKey } from "./i18n/messages";
 import { messageRef, type MessageRef } from "./i18n/translate";
 import { failureRef, providerErrorRef, providerNameRef } from "./i18n/errorMessage";
 import { useI18n } from "./i18n/useI18n";
+import { isOptionEvent } from "./domain/ledger";
+import { calculateOptionsValuation } from "./domain/options/calculateOptionsValuation";
+import { OptionTradeForm } from "./components/options/OptionTradeForm";
+import { OptionSettlementForm } from "./components/options/OptionSettlementForm";
+import { OptionPositionsPanel } from "./components/options/OptionPositionsPanel";
+import { OptionsValueTile } from "./components/options/OptionsValueTile";
+import { useOptionMarks } from "./components/options/useOptionMarks";
 
 const usd = new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -197,6 +204,8 @@ type ValuationFxRates = Partial<Record<ValuationFxKey, FxRateResolution>>;
 type ExpenseCategory = "ADR_FEE" | "OTHER";
 
 type TransactionEntryType =
+  | "OPTION_TRADE"
+  | "OPTION_SETTLEMENT"
   | "STOCK_SPLIT"
   | "BUY"
   | "SELL"
@@ -215,6 +224,8 @@ const transactionEntryOptions: Array<{
   { type: "BUY", labelKey: "buy.heading" },
   { type: "SELL", labelKey: "sell.heading" },
   { type: "STOCK_SPLIT", labelKey: "split.heading" },
+  { type: "OPTION_TRADE", labelKey: "options.entry.trade" },
+  { type: "OPTION_SETTLEMENT", labelKey: "options.entry.settlement" },
   {
     type: "CNY_DEPOSIT",
     labelKey: "eventType.CNY_DEPOSIT",
@@ -302,7 +313,7 @@ function createLedgerEventId(prefix: string): string {
 }
 
 const portfolioValuationReasonKey = (reason: PortfolioValuationUnavailableReason): MessageKey =>
-  `valuation.reason.${reason}`;
+  reason === "OPTION_MARK_MISSING" ? "options.valuation.reasonMarkMissing" : `valuation.reason.${reason}`;
 
 const performanceUnavailableReasonKey = (reason: CurrentCnyPerformanceUnavailableReason): MessageKey =>
   `performance.reason.${reason}`;
@@ -580,11 +591,13 @@ export default function App() {
     ),
   ].sort((left, right) => left.localeCompare(right));
   const securityProfiles = securityProfileRegistry.profiles;
+  const optionMarks = useOptionMarks(ledger.some(isOptionEvent));
   const historyEndingDate = historicalPerformanceEndDate(previousLocalDate(), completedUsCloseDate());
   const { view: historyView, recalculate: recalculateHistory } = useHistoricalPerformance({
     ledger,
     profiles: securityProfiles,
     endingDate: historyEndingDate,
+    optionMarks: optionMarks.marks,
     enabled:
       isPersonalLedger &&
       ledgerLoadState.status === "READY" &&
@@ -609,9 +622,20 @@ export default function App() {
     hkdCnyRate: valuationFxRates.HKD_CNY?.rate.rate,
     usdCnyRate: valuationFxRates.USD_CNY?.rate.rate,
   });
+  const optionsValuation = calculateOptionsValuation({
+    optionPositions: balances.optionPositions,
+    stockPositions: balances.positions,
+    usdCash: balances.usdCash,
+    date: currentLocalDate(),
+    ledger,
+    marks: optionMarks.marks,
+    securityMappings: securityProfiles,
+    securityQuotes: resolvedSecurityQuotes,
+  });
   const portfolioValuation = calculatePortfolioValuation({
     cashValuation,
     holdingsValuation,
+    optionsValuation,
     usdCnyRate: valuationFxRates.USD_CNY?.rate.rate,
   });
   const performanceAsOfDate = [
@@ -1044,11 +1068,14 @@ export default function App() {
       const requestId = holdingsQuoteRequestId.current + 1;
       holdingsQuoteRequestId.current = requestId;
 
-      const openPositionSymbols = new Set(
-        calculateBalances(ledger).positions.map((position) =>
+      const currentBalances = calculateBalances(ledger);
+      const openPositionSymbols = new Set([
+        ...currentBalances.positions.map((position) =>
           position.symbol.toUpperCase(),
         ),
-      );
+        // Underlyings of open options give intrinsic values and moneyness.
+        ...currentBalances.optionPositions.map((option) => option.contract.underlying),
+      ]);
       const mappedOpenPositions = securityProfileRegistry.profiles.filter(
         (profile) => openPositionSymbols.has(profile.positionSymbol),
       );
@@ -1629,6 +1656,7 @@ export default function App() {
     const backupJson = serializePortfolioBackup(
       ledger,
       securityProfileRegistry.profiles,
+      optionMarks.marks,
     );
     const backupBlob = new Blob([backupJson], {
       type: "application/json",
@@ -1657,6 +1685,9 @@ export default function App() {
       const importedBackup = parsePortfolioBackup(await backupFile.text());
 
       const importedLedger = await personalLedgerStore.write(importedBackup.ledger);
+      if (importedBackup.optionMarks) {
+        await optionMarks.replaceMarks(importedBackup.optionMarks);
+      }
       window.localStorage.setItem(LEDGER_MIGRATION_MARKER_KEY, "true");
       if (importedBackup.securityProfiles.length > 0) {
         const importedProfiles = saveSecurityProfiles(
@@ -1898,6 +1929,21 @@ export default function App() {
                     setMessage(messageRef("status.splitSaved"));
                     return true;
                   }}
+                />
+              )}
+
+              {selectedTransactionType === "OPTION_TRADE" && (
+                <OptionTradeForm
+                  ledger={ledger}
+                  initialDate={currentLocalDate()}
+                  onSave={(event) => persistLedgerChanges([...ledger, event])}
+                />
+              )}
+
+              {selectedTransactionType === "OPTION_SETTLEMENT" && (
+                <OptionSettlementForm
+                  ledger={ledger}
+                  onSave={(event) => persistLedgerChanges([...ledger, event])}
                 />
               )}
 
@@ -3436,6 +3482,7 @@ export default function App() {
                 : t("valuation.usdCnyUnavailable")}
             </small>
           </div>
+          <OptionsValueTile valuation={optionsValuation} portfolioValuation={portfolioValuation} />
           <div>
             <dt>{t("valuation.closeDate")}</dt>
             <dd>{securityQuoteDateRange}</dd>
@@ -4113,6 +4160,15 @@ export default function App() {
           </>
         )}
       </section>
+
+      <OptionPositionsPanel
+        valuation={optionsValuation}
+        valuationDate={currentLocalDate()}
+        marks={optionMarks.marks}
+        marksError={optionMarks.error}
+        onSaveMark={optionMarks.saveMark}
+        onDeleteMark={optionMarks.deleteMark}
+      />
 
       <section className="ledger-section" aria-labelledby="ledger-heading">
         <h2 id="ledger-heading">

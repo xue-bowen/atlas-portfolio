@@ -38,7 +38,16 @@ describe("message dictionaries", () => {
   });
 
   it("only reuse English text in zh-Hans where it is deliberately the same (brand, bilingual labels)", () => {
-    const allowed = new Set(["app.name", "language.heading", "assetType.ETF", "dataSource.named", "errors.detail"]);
+    const allowed = new Set([
+      "app.name",
+      "language.heading",
+      "assetType.ETF",
+      "dataSource.named",
+      "errors.detail",
+      // Placeholders only; the call/put word inside is translated.
+      "options.contractLabel",
+      "options.contractLabelMultiplier",
+    ]);
     const zh = new Map(zhEntries);
     for (const [key, value] of enEntries) {
       if (zh.get(key) === value) expect(allowed.has(key), key).toBe(true);

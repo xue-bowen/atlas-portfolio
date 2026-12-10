@@ -16,6 +16,7 @@ The source repository is https://github.com/xue-bowen/atlas-portfolio.
 - Growth charts under **Historical portfolio performance**, calculated automatically after the ledger and security profiles are ready. They show CNY portfolio value and USD TWR, with IVV and QQQ comparison lines when adjusted closes exist. **Recalculate** runs the calculation again. The last result stays in the browser so the charts reappear after a refresh; if the ledger has changed, a **Stale** badge appears while it updates. If some dates cannot be valued, the longest usable range is plotted as **Partial history**, and problems are grouped by kind and security rather than listed once per date.
 - **USD cash transaction history** and **Personal ledger** lists are newest-first. They show 20 rows at a time, with **Show 20 more**, **Show all**, **Show fewer**, and a **Month** filter. Running USD balances are still computed in chronological order.
 - Every addition, edit, deletion, or full import is re-sorted by date and validated as one timeline before it is saved. Same-day events keep their original order.
+- US stock and ETF options (calls and puts, long and short): buy/sell to open and close, expiration, exercise and assignment, open option positions with marks, unrealized P/L, days to expiry and covered / cash-secured / naked labels. See [Options](docs/OPTIONS.md).
 - Local backup and merge tools, described below.
 
 ## Language
@@ -57,7 +58,7 @@ Quotes and FX rates are for reference. When required data is missing, the app sh
 
 In **Settings → Local backup**:
 
-- **Export JSON backup** downloads the local ledger events and security profiles. It does not include the market-data cache or the saved chart result.
+- **Export JSON backup** downloads the local ledger events and security profiles (and, once the ledger has options, manual option marks as schema v4). It does not include the market-data cache or the saved chart result.
 - **Import JSON backup** replaces the current ledger and security profiles completely.
 - **Merge transactions** previews and merges an Atlas JSON backup, a raw event array, or a [generic CSV](docs/CSV_IMPORT.md). Events with the same ID are skipped; conflicting IDs or an invalid resulting timeline are rejected. Security profiles in a merge file are not merged.
 
@@ -114,6 +115,7 @@ The Yahoo Worker lives in `workers/yahoo-chart`. Its public endpoint is `https:/
 - [Generic CSV transaction import](docs/CSV_IMPORT.md)
 - [Market-price CSV](docs/MARKET_PRICE_CSV.md)
 - [Stock splits](docs/STOCK_SPLITS.md)
+- [Options](docs/OPTIONS.md)
 - [Release check](docs/RELEASE_CHECK.md)
 - [Project status](docs/PROJECT_STATUS.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md) (Chinese)

@@ -1,7 +1,9 @@
 import type { Messages } from "./en";
+import { optionsZhHans } from "./options.zh-Hans";
 
 /** Simplified Chinese. Typed against the English source: same keys, same `{placeholders}`. */
 export const zhHans: Messages = {
+  options: optionsZhHans,
   app: {
     name: "Atlas Portfolio",
     loadingLedger: "正在加载本地账本…",
@@ -76,6 +78,7 @@ export const zhHans: Messages = {
     DIVIDEND: "股息",
     INTEREST: "利息",
     FEE: "费用",
+    ...optionsZhHans.eventType,
   },
   feeCategory: {
     ADR_FEE: "ADR 托管费",

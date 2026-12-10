@@ -16,8 +16,10 @@ import {
 import type { ValuationIssueGroup } from "./domain/historicalValuationCoverage";
 import type { PositionSecurityMapping } from "./domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "./domain/ledger";
+import type { OptionMark } from "./domain/options/optionMarks";
 
 export const AUTO_CALCULATION_DELAY_MS = 500;
+const NO_MARKS: readonly OptionMark[] = [];
 
 type RunState =
   | { status: "IDLE" }
@@ -41,6 +43,8 @@ interface Options {
   ledger: readonly LedgerEvent[];
   profiles: readonly PositionSecurityMapping[];
   endingDate: string;
+  /** Manual option marks; affect the result only while option contracts are open. */
+  optionMarks?: readonly OptionMark[];
   /** Ledger loaded and personal: auto-calculation may run. */
   enabled: boolean;
   createSources: (startDate: string, endDate: string) => HistoricalPerformanceSources;
@@ -50,12 +54,13 @@ export function useHistoricalPerformance({
   ledger,
   profiles,
   endingDate,
+  optionMarks = NO_MARKS,
   enabled,
   createSources,
 }: Options): { view: HistoricalPerformanceView; recalculate: () => void } {
   const inputHash = useMemo(
-    () => historicalPerformanceInputHash(ledger, profiles, endingDate),
-    [ledger, profiles, endingDate],
+    () => historicalPerformanceInputHash(ledger, profiles, endingDate, optionMarks),
+    [ledger, profiles, endingDate, optionMarks],
   );
   const [run, setRun] = useState<RunState>({ status: "IDLE" });
   const [stored, setStored] = useState<StoredHistoricalPerformance | undefined>(
@@ -84,6 +89,7 @@ export function useHistoricalPerformance({
 
     void calculateHistoricalPerformance(ledger, profiles, endingDate, sources, {
       signal: current.signal,
+      optionMarks,
       onProgress: (completed, total) => {
         if (!current.signal.aborted) {
           setRun({ status: "LOADING", inputHash: runHash, completed, total });

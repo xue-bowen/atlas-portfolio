@@ -5,6 +5,7 @@ import type { MessageKey } from "../i18n/messages";
 import type { LedgerEvent } from "./ledger";
 import { validateLedgerTimeline } from "./validateLedgerTimeline";
 import { isValidStockSplitRatio } from "./stockSplit";
+import { translate } from "../i18n/translate";
 
 export interface EditField {
   key: string;
@@ -49,8 +50,24 @@ const usd: EditField = {
   kind: "number",
 };
 
+function optionField(key: string, labelKey: MessageKey, allowZero = false): EditField {
+  return { key, label: translate("en", labelKey), labelKey, kind: "number", ...(allowZero ? { allowZero } : {}) };
+}
+
+// The contract identity (underlying, expiry, strike, right, multiplier) is not editable.
+const optionContracts = optionField("contracts", "options.edit.contracts");
+const optionPremium = optionField("premiumUsd", "options.edit.premium");
+const optionFee = optionField("feeUsd", "options.edit.fee", true);
+
 export function getLedgerEditFields(event: LedgerEvent): EditField[] {
   switch (event.type) {
+    case "OPTION_TRADE":
+      return [optionContracts, optionPremium, optionFee];
+    case "OPTION_EXPIRATION":
+      return [optionContracts];
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT":
+      return [optionContracts, optionFee];
     case "CNY_DEPOSIT":
     case "CNY_WITHDRAWAL":
       return [cny];

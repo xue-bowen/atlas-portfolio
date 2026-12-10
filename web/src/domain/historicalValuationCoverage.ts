@@ -1,7 +1,7 @@
 import type { MessageRef } from "../i18n/translate";
 import type { LedgerEvent } from "./ledger";
 
-export type ValuationIssueKind = "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE";
+export type ValuationIssueKind = "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE" | "OPTION_MARK";
 
 export interface ValuationIssueLike {
   date: string;

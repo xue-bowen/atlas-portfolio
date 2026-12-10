@@ -6,7 +6,7 @@ import {
   ledgerEditValues,
   replaceLedgerEvent,
 } from "../domain/editLedgerEvent";
-import type { Fee, LedgerEvent } from "../domain/ledger";
+import { isOptionEvent, type Fee, type LedgerEvent } from "../domain/ledger";
 import { failureRef } from "../i18n/errorMessage";
 import { messageRef, type MessageRef } from "../i18n/translate";
 import { useI18n } from "../i18n/useI18n";
@@ -95,6 +95,7 @@ export function TransactionEditor({ event, ledger, onSave, onCancel }: Props) {
       </fieldset>
       <fieldset>
         <legend>{t("editor.details")}</legend>
+        {isOptionEvent(event) && <p>{t("options.edit.identityLocked")}</p>}
         <div className="transaction-form-grid">
           {fields.map((field) => (
             <label key={field.key}>

@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
  * Message keys, CSS classes, ids, test ids and similar identifiers pass.
  * When a literal is deliberately not translated, add it to ALLOWED with a reason.
  */
-const sources = import.meta.glob(["../*.tsx", "../components/*.{ts,tsx}", "!../**/*.test.*"], {
+const sources = import.meta.glob(["../*.tsx", "../components/**/*.{ts,tsx}", "!../**/*.test.*"], {
   query: "?raw",
   import: "default",
   eager: true,

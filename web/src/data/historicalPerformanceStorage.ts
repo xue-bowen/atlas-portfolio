@@ -1,5 +1,6 @@
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "../domain/ledger";
+import { marksForLedger, type OptionMark } from "../domain/options/optionMarks";
 import type { ReadyHistoricalPerformance } from "./calculateHistoricalPerformance";
 
 /**
@@ -30,13 +31,23 @@ function cyrb53(value: string): string {
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
 }
 
-/** Identifies the inputs a result was calculated from (ledger, profiles, end date). */
+/**
+ * Identifies the inputs a result was calculated from (ledger, profiles, end
+ * date, and option marks for contracts in the ledger). Without option marks
+ * the hash is the same as before options existed, so saved results stay current.
+ */
 export function historicalPerformanceInputHash(
   ledger: readonly LedgerEvent[],
   profiles: readonly PositionSecurityMapping[],
   endingDate: string,
+  optionMarks: readonly OptionMark[] = [],
 ): string {
-  return cyrb53(JSON.stringify({ ledger, profiles, endingDate }));
+  const marks = marksForLedger(ledger, optionMarks);
+  return cyrb53(
+    JSON.stringify(
+      marks.length > 0 ? { ledger, profiles, endingDate, optionMarks: marks } : { ledger, profiles, endingDate },
+    ),
+  );
 }
 
 function isStored(value: unknown): value is StoredHistoricalPerformance {

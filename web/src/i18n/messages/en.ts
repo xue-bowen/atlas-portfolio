@@ -1,9 +1,12 @@
+import { optionsEn } from "./options.en";
+
 /**
  * English is the source of truth for message keys. `zh-Hans.ts` is typed
  * against `Messages`, so a missing or extra key there fails the build.
  * Placeholders are written `{name}` and must match in every language.
  */
 export const en = {
+  options: optionsEn,
   app: {
     name: "Atlas Portfolio",
     loadingLedger: "Loading your local ledger…",
@@ -79,6 +82,7 @@ export const en = {
     DIVIDEND: "Dividend",
     INTEREST: "Interest",
     FEE: "Fee",
+    ...optionsEn.eventType,
   },
   feeCategory: {
     ADR_FEE: "ADR custody fee",

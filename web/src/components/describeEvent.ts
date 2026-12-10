@@ -1,4 +1,5 @@
 import type { LedgerEvent } from "../domain/ledger";
+import { describeOptionEventRef } from "../domain/options/describeOptionEvent";
 import { formattersFor } from "../i18n/format";
 import { messageRef, type MessageRef } from "../i18n/translate";
 
@@ -43,6 +44,11 @@ export function describeEvent(event: LedgerEvent): MessageRef {
       return messageRef("event.interest", {
         amount: "amountUsd" in event ? money(event.amountUsd, "USD") : money(event.amount, event.currency),
       });
+    case "OPTION_TRADE":
+    case "OPTION_EXPIRATION":
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT":
+      return describeOptionEventRef(event);
     case "FEE":
       return messageRef("event.fee", {
         category: messageRef(`feeCategory.${event.category}`),
