@@ -70,6 +70,13 @@ export const en = {
     personalLedger: "Personal ledger saved only in this browser.",
     demoLedger: "Demo ledger for calculation and development tests.",
   },
+  disclosure: {
+    valuation: "Valuation notes and data sources",
+    performance: "Notes and comparisons",
+    chart: "Chart notes",
+    source: "About this data source",
+    options: "How option values work",
+  },
   eventType: {
     CNY_DEPOSIT: "CNY deposit",
     CNY_WITHDRAWAL: "CNY withdrawal",
@@ -236,6 +243,7 @@ export const en = {
     partial: "Partial history: {plotted} of {requested} closes could be valued ({start} to {end}).",
     navHeading: "CNY portfolio value history",
     twrHeading: "USD time-weighted return",
+    cumulative: "Cumulative return",
     twrSummary: "{return} cumulative · {start} to {end} · {count} closes",
     benchmarksHeading: "IVV and QQQ comparison",
     benchmarksIntro:

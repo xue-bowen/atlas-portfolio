@@ -168,6 +168,11 @@ export function OptionSettlementForm({ ledger, onSave, initialContractKey = "" }
             {t("options.form.contracts")}
             <input type="number" min="1" step="1" inputMode="numeric" value={contracts} onChange={(e) => setContracts(e.target.value)} required />
           </label>
+        </div>
+      </fieldset>
+      <details className="transaction-advanced">
+        <summary>{t("form.costsAndNotes")}</summary>
+        <div className="transaction-form-grid">
           {effectiveKind !== "OPTION_EXPIRATION" && (
             <label>
               {t("options.settlementForm.fee")}
@@ -179,7 +184,7 @@ export function OptionSettlementForm({ ledger, onSave, initialContractKey = "" }
             <textarea value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         </div>
-      </fieldset>
+      </details>
       <section className="transaction-impact-preview" aria-label={t("options.form.previewStep")}>
         <h3>{t("options.form.previewStep")}</h3>
         {error ? (

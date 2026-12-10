@@ -232,19 +232,24 @@ export function OptionTradeForm({ ledger, initialDate, onSave }: Props) {
             <small>{t("options.form.premiumHint")}</small>
           </label>
           <label>
-            {t("options.form.fee")}
-            <input type="number" min="0" step="0.01" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} required />
-          </label>
-          <label>
             {t("options.form.account")}
             <input value={ACCOUNT_ID} readOnly />
+          </label>
+        </div>
+      </fieldset>
+      <details className="transaction-advanced">
+        <summary>{t("form.costsAndNotes")}</summary>
+        <div className="transaction-form-grid">
+          <label>
+            {t("options.form.fee")}
+            <input type="number" min="0" step="0.01" inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} required />
           </label>
           <label>
             {t("options.form.note")}
             <textarea value={note} onChange={(e) => setNote(e.target.value)} />
           </label>
         </div>
-      </fieldset>
+      </details>
 
       <section className="transaction-impact-preview" aria-label={t("options.form.previewStep")}>
         <h3>{t("options.form.previewStep")}</h3>

@@ -35,6 +35,7 @@
 
 /* Inner tiles sit one level down: the page-grey fill, no outline. */
 .portfolio-valuation-grid > div,
+.mini-cards > div,
 .cash-valuation-grid > div,
 .performance-summary-grid > div,
 .performance-benchmarks > div,
@@ -49,6 +50,7 @@
 
 /* Metric tiles: small grey label, large figure. */
 .portfolio-valuation-grid dt,
+.mini-cards dt,
 .cash-valuation-grid dt,
 .performance-summary-grid dt,
 .holdings-valuation-summary dt {
@@ -58,6 +60,7 @@
 }
 
 .portfolio-valuation-grid dd,
+.mini-cards dd,
 .cash-valuation-grid dd,
 .performance-summary-grid dd {
   font-size: var(--fs-h2);
@@ -188,6 +191,15 @@ a[href="#settings"] {
 .desktop-sidebar nav a:focus-visible {
   color: var(--ink);
   background: var(--fill);
+}
+
+.desktop-sidebar nav a[aria-current="page"],
+.mobile-bottom-nav > a[aria-current="page"],
+.mobile-more-navigation a[aria-current="page"],
+.mobile-bottom-nav > button.nav-current {
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .language-toggle {
@@ -323,7 +335,7 @@ a[href="#settings"] {
 
 .transaction-form-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -398,6 +410,7 @@ a[href="#settings"] {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 8px 12px;
   margin: 12px 0 4px;
   font-size: 0.9rem;
@@ -446,7 +459,7 @@ a[href="#settings"] {
 }
 
 .ledger-list li:not(:has(> button)) {
-  padding: var(--sp-3);
+  padding: 0;
 }
 
 .ledger-list strong {
@@ -1329,4 +1342,458 @@ a[href="#settings"] {
 
 .option-form .transaction-impact-preview code {
   overflow-wrap: anywhere;
+}
+
+/* Step 2: conclusion first. One large figure, summary cards, details folded. */
+.hero-card {
+  margin: 4px 0 16px;
+}
+
+.metric-label {
+  margin: 0;
+  font-size: var(--fs-sub);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.hero-metric {
+  margin: 2px 0 0;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.hero-caption {
+  margin: 8px 0 0;
+  font-size: var(--fs-sub);
+  color: var(--ink-2);
+}
+
+.mini-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 8px;
+}
+
+.mini-cards > div {
+  flex: 1 1 150px;
+}
+
+.mini-cards dd {
+  margin: 6px 0 2px;
+  font-size: var(--fs-h3);
+}
+
+.balance-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 20px;
+  padding: 0;
+  list-style: none;
+}
+
+.balance-card {
+  flex: 1 1 140px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  padding: 12px;
+  background: var(--fill);
+  border-radius: var(--r-md);
+}
+
+.balance-card-amount {
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.balance-card.is-zero {
+  opacity: 0.55;
+}
+
+.balance-card.is-zero .balance-card-amount {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.holdings-list,
+.cash-history-cards,
+.option-positions-cards {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.holding-row,
+.ledger-row,
+.cash-history-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 8px 2px;
+}
+
+.holdings-list > li + li,
+.cash-history-cards > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.holding-symbol {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.holding-figures,
+.cash-history-card-figures,
+.option-position-card-value {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: end;
+  text-align: right;
+}
+
+.ledger-row-copy {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+
+.ledger-row-title {
+  display: block;
+  font-size: var(--fs-h3);
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.ledger-row-sub {
+  display: block;
+  font-size: var(--fs-sub);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.ledger-row-date {
+  margin-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-row-amount {
+  flex: 0 0 auto;
+  padding-top: 2px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cash-history-table-wrap td:first-child,
+.cash-history-table-wrap th:first-child {
+  white-space: nowrap;
+}
+
+.ledger-row-amount-in {
+  color: var(--gain);
+}
+
+.ledger-row-amount-out {
+  color: var(--ink);
+}
+
+.ledger-month-heading {
+  margin: 14px 0 2px;
+  font-size: var(--fs-sub);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.ledger-event-button.ledger-row {
+  display: flex;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 999px;
+  background: var(--ink-2);
+}
+
+.status-dot[data-status="ok"] {
+  background: var(--gain);
+}
+
+.status-dot[data-status="missing"] {
+  background: var(--warn);
+}
+
+.row-icon {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-top: 2px;
+  border-radius: 999px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.row-icon::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentcolor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+.row-icon[data-icon="deposit"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v10M8 10l4 4 4-4M5 19h14'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="withdraw"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 14V4M8 8l4-4 4 4M5 19h14'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="exchange"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 8h11l-3-3M17 16H6l3 3'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="buy"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17L17 7M9 7h8v8'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="sell"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 7L7 17M15 17H7V9'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="split"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v6M8 14l4-4 4 4M6 20h4M14 20h4'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="cashback"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 7v10M8 11l4-4 4 4'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="dividend"],
+.row-icon[data-icon="interest"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 8v8'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="fee"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6h12v12H6zM9 12h6'/%3E%3C/svg%3E");
+}
+
+.row-icon[data-icon="option"] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 16c4-8 12-8 16 0M8 16h.01M12 16h.01M16 16h.01'/%3E%3C/svg%3E");
+}
+
+.icon-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.icon-text-button::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  background: currentcolor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 8a8 8 0 1 0 1 6M19 4v4h-4'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 8a8 8 0 1 0 1 6M19 4v4h-4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.disclosure,
+.transaction-advanced,
+.settings-group {
+  margin-top: 12px;
+  background: var(--fill);
+  border-radius: var(--r-lg);
+}
+
+.disclosure > summary,
+.transaction-advanced > summary,
+.settings-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--tap);
+  padding: 0 14px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+
+.disclosure > summary::-webkit-details-marker,
+.transaction-advanced > summary::-webkit-details-marker,
+.settings-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary::after,
+.transaction-advanced > summary::after,
+.settings-group > summary::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  background: var(--ink-2);
+  -webkit-mask: var(--chevron) center / contain no-repeat;
+  mask: var(--chevron) center / contain no-repeat;
+}
+
+.disclosure[open] > summary::after,
+.transaction-advanced[open] > summary::after,
+.settings-group[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.disclosure > :not(summary),
+.transaction-advanced > :not(summary),
+.settings-body {
+  padding: 0 14px 14px;
+}
+
+.disclosure-inline {
+  margin-top: 6px;
+  background: transparent;
+}
+
+.disclosure-inline > summary {
+  min-height: 32px;
+  padding: 0;
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.form-footnote,
+.settings-footnote {
+  margin: 6px 2px 14px;
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+.settings-group {
+  overflow: hidden;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: var(--tap);
+  padding: 8px 14px;
+}
+
+.settings-group > .settings-row + .settings-row {
+  border-top: 1px solid var(--line);
+}
+
+.settings-row .language-toggle-settings {
+  margin: 0;
+}
+
+.settings-group button,
+.settings-group summary {
+  font-weight: 600;
+}
+
+.settings-group > summary.settings-row::after {
+  margin-left: auto;
+}
+
+.transaction-advanced > .transaction-form-grid {
+  padding-top: 0;
+}
+
+.cash-history-cards,
+.option-positions-cards {
+  display: none;
+}
+
+.option-position-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  background: var(--fill);
+  border-radius: var(--r-md);
+}
+
+.option-position-card + .option-position-card {
+  margin-top: 10px;
+}
+
+.option-position-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.option-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.option-chip-row .option-mark-badge {
+  display: inline-flex;
+}
+
+@media (max-width: 720px) {
+  .hero-metric {
+    font-size: 28px;
+  }
+
+  .cash-history-table-wrap {
+    display: none;
+  }
+
+  .cash-history-cards,
+  .option-positions-cards {
+    display: grid;
+  }
+
+  .option-table-wrap {
+    display: none;
+  }
+
+  .transaction-impact-preview {
+    position: sticky;
+    bottom: 72px;
+    z-index: 4;
+    box-sizing: border-box;
+    max-height: 72px;
+    overflow: auto;
+    background: var(--surface);
+    box-shadow: var(--shadow-pop);
+  }
 }
