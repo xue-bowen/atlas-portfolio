@@ -25,11 +25,16 @@ IDs. Rows may arrive out of date order, but same-day rows retain file order.
 | `INTEREST` | `currency` (`CNY`, `HKD`, or `USD`), `amount` |
 | `FEE` | `amountUsd`, `category` (`COMMISSION`, `ADR_FEE`, or `OTHER`) |
 | `IN_KIND_CONTRIBUTION` | `symbol`, `quantity`, `priceUsd`, `source` (`CASHBACK_REWARD`), `currency` (`USD`) |
+| `OPTION_TRADE` | contract, `action`, `contracts`, `premiumUsd`, `feeUsd` |
+| `OPTION_EXPIRATION` | contract, `contracts` |
+| `OPTION_EXERCISE`, `OPTION_ASSIGNMENT` | contract, `contracts`, `feeUsd` |
 
 `note` is optional for every type. These are all supported column names:
 `id`, `occurredAt`, `accountId`, `type`, `amountCny`, `amountUsd`, `symbol`,
 `quantity`, `priceUsd`, `feeUsd`, `grossAmountUsd`, `withholdingTaxUsd`,
-`currency`, `amount`, `category`, `source`, `note`, `newShares`, `oldShares`. Atlas also accepts the
+`currency`, `amount`, `category`, `source`, `note`, `newShares`, `oldShares`, and for options
+`action`, `occSymbol`, `underlying`, `expiry`, `strike`, `right`, `multiplier`,
+`contracts`, `premiumUsd`. Atlas also accepts the
 legacy `INTEREST` form with `amountUsd` instead of `currency` and `amount`.
 Split rows must precede the security's trades on the effective date; the
 position must already be held. See [split rules and examples](STOCK_SPLITS.md).
@@ -50,3 +55,18 @@ shares arrive later. The preview shows added/skipped counts, projected cash,
 and the first ten new events. This merge only adds ledger events; it leaves
 security profiles unchanged. Use **Import JSON backup** for complete replacement
 and profile restoration.
+
+## Options
+
+An option row identifies the contract either with `occSymbol`
+(e.g. `XYZ261218P00050000`) or with `underlying`, `expiry` (`YYYY-MM-DD`),
+`strike` and `right` (`CALL`/`PUT` or `C`/`P`). Both may be given if they agree.
+`multiplier` defaults to 100. `action` is `BUY_TO_OPEN`, `SELL_TO_OPEN`,
+`BUY_TO_CLOSE` or `SELL_TO_CLOSE`; `premiumUsd` is per share; `contracts` is a
+positive whole number. See [options](OPTIONS.md) for the rules.
+
+```csv
+id,occurredAt,accountId,type,action,occSymbol,contracts,premiumUsd,feeUsd,note
+o1,2026-11-02,personal-main,OPTION_TRADE,SELL_TO_OPEN,XYZ261218P00050000,1,1.20,0.65,Fictional
+o2,2026-12-18,personal-main,OPTION_ASSIGNMENT,,XYZ261218P00050000,1,,0,Fictional
+```
