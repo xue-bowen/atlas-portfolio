@@ -1,19 +1,26 @@
+import type { MessageRef } from "../i18n/translate";
 import type { LedgerEvent } from "./ledger";
+
+export type ValuationIssueKind = "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE" | "OPTION_MARK";
 
 export interface ValuationIssueLike {
   date: string;
-  kind: string;
+  kind: ValuationIssueKind;
   symbol?: string;
+  /** English text; also what results saved before i18n carry. */
   message: string;
+  detail?: MessageRef;
 }
 
 export interface ValuationIssueGroup {
-  kind: string;
+  kind: ValuationIssueKind;
   symbol?: string;
   dateCount: number;
   firstDate: string;
   lastDate: string;
+  /** English text; also what results saved before i18n carry. */
   message: string;
+  detail?: MessageRef;
 }
 
 /** Collapses per-date issues into one row per kind+symbol, worst first. */
@@ -32,6 +39,7 @@ export function groupValuationIssues(
         firstDate: issue.date,
         lastDate: issue.date,
         message: issue.message,
+        ...(issue.detail ? { detail: issue.detail } : {}),
         dates: new Set([issue.date]),
       });
       continue;
@@ -49,6 +57,7 @@ export function groupValuationIssues(
       firstDate: group.firstDate,
       lastDate: group.lastDate,
       message: group.message,
+      ...(group.detail ? { detail: group.detail } : {}),
     }))
     .sort((left, right) =>
       right.dateCount - left.dateCount ||

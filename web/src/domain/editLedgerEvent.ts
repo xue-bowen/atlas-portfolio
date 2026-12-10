@@ -1,44 +1,52 @@
+import { AppError } from "./appError";
+import { messageRef } from "../i18n/translate";
+
+import type { MessageKey } from "../i18n/messages";
 import type { LedgerEvent } from "./ledger";
 import { validateLedgerTimeline } from "./validateLedgerTimeline";
 import { isValidStockSplitRatio } from "./stockSplit";
-import type { MessageKey } from "../i18n/messages";
 import { translate } from "../i18n/translate";
 
 export interface EditField {
   key: string;
+  /** English label, used in validation messages. */
   label: string;
-  /** Translated label; `label` is its English text. */
-  labelKey?: MessageKey;
+  labelKey: MessageKey;
   kind: "number" | "text" | "select";
   allowZero?: boolean;
   options?: string[];
 }
 
-const symbol: EditField = { key: "symbol", label: "Symbol", kind: "text" };
+const symbol: EditField = { key: "symbol", label: "Symbol", labelKey: "common.symbol", kind: "text" };
 const quantity: EditField = {
   key: "quantity",
   label: "Quantity",
+  labelKey: "form.quantity",
   kind: "number",
 };
 const price: EditField = {
   key: "priceUsd",
   label: "Price (USD per share)",
+  labelKey: "form.priceUsd",
   kind: "number",
 };
 const fee: EditField = {
   key: "feeUsd",
   label: "Fee (USD)",
+  labelKey: "form.feeUsd",
   kind: "number",
   allowZero: true,
 };
 const cny: EditField = {
   key: "amountCny",
   label: "Amount (CNY)",
+  labelKey: "editor.amountCny",
   kind: "number",
 };
 const usd: EditField = {
   key: "amountUsd",
   label: "Amount (USD)",
+  labelKey: "editor.amountUsd",
   kind: "number",
 };
 
@@ -73,16 +81,17 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
       return [symbol, quantity, price];
     case "STOCK_SPLIT":
       return [symbol,
-        { key: "newShares", label: "New shares", kind: "number" },
-        { key: "oldShares", label: "Old shares", kind: "number" },
+        { key: "newShares", label: "New shares", labelKey: "split.newShares", kind: "number" },
+        { key: "oldShares", label: "Old shares", labelKey: "split.oldShares", kind: "number" },
       ];
     case "DIVIDEND":
       return [
         symbol,
-        { key: "grossAmountUsd", label: "Gross amount (USD)", kind: "number" },
+        { key: "grossAmountUsd", label: "Gross amount (USD)", labelKey: "dividend.grossUsd", kind: "number" },
         {
           key: "withholdingTaxUsd",
           label: "Withholding tax (USD)",
+          labelKey: "dividend.withholdingUsd",
           kind: "number",
           allowZero: true,
         },
@@ -94,12 +103,14 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
             {
               key: "currency",
               label: "Currency",
+              labelKey: "form.currency",
               kind: "select",
               options: ["CNY", "HKD", "USD"],
             },
             {
               key: "amount",
               label: "Amount received after tax",
+              labelKey: "editor.amountAfterTax",
               kind: "number",
             },
           ];
@@ -109,6 +120,7 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
         {
           key: "category",
           label: "Expense category",
+          labelKey: "expense.category",
           kind: "select",
           options: ["COMMISSION", "ADR_FEE", "OTHER"],
         },
@@ -135,7 +147,7 @@ export function buildLedgerEdit(
     !Number.isFinite(Date.parse(date)) ||
     new Date(date).toISOString().slice(0, 10) !== date
   ) {
-    throw new Error("Enter a valid transaction date.");
+    throw new AppError("errors.edit.invalidDate");
   }
   const updated: Record<string, unknown> = {
     ...original,
@@ -151,12 +163,12 @@ export function buildLedgerEdit(
         !Number.isFinite(number) ||
         (field.allowZero ? number < 0 : number <= 0)
       ) {
-        throw new Error(`Enter a valid ${field.label.toLowerCase()}.`);
+        throw new AppError("errors.edit.invalidField", { field: messageRef(field.labelKey) }, `Enter a valid ${field.label.toLowerCase()}.`);
       }
       updated[field.key] = number;
     } else {
       if (!raw || (field.options && !field.options.includes(raw))) {
-        throw new Error(`Enter a valid ${field.label.toLowerCase()}.`);
+        throw new AppError("errors.edit.invalidField", { field: messageRef(field.labelKey) }, `Enter a valid ${field.label.toLowerCase()}.`);
       }
       updated[field.key] = field.key === "symbol" ? raw.toUpperCase() : raw;
     }
@@ -165,10 +177,10 @@ export function buildLedgerEdit(
     original.type === "DIVIDEND" &&
     Number(updated.withholdingTaxUsd) > Number(updated.grossAmountUsd)
   ) {
-    throw new Error("Withholding tax cannot exceed the gross dividend.");
+    throw new AppError("dividend.withholdingExceedsGross");
   }
   if (original.type === "STOCK_SPLIT" && !isValidStockSplitRatio(updated.newShares, updated.oldShares)) {
-    throw new Error("Split ratio requires different positive whole numbers of new and old shares.");
+    throw new AppError("errors.split.invalidRatio");
   }
   // Only fields defined for this event type are editable; identity and metadata survive.
   return updated as unknown as LedgerEvent;
@@ -180,14 +192,12 @@ export function replaceLedgerEvent(
 ): LedgerEvent[] {
   const matches = events.filter((event) => event.id === replacement.id);
   if (matches.length !== 1)
-    throw new Error("Select exactly one existing transaction to edit.");
+    throw new AppError("errors.edit.notFound");
   if (
     matches[0].type !== replacement.type ||
     matches[0].accountId !== replacement.accountId
   ) {
-    throw new Error(
-      "Transaction type and account cannot change during editing.",
-    );
+    throw new AppError("errors.edit.typeOrAccountChanged");
   }
   const validated = buildLedgerEdit(matches[0], ledgerEditValues(replacement));
   return validateLedgerTimeline(

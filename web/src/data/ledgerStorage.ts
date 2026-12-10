@@ -1,3 +1,5 @@
+import { AppError } from "../domain/appError";
+
 import { sampleLedger } from "./sampleLedger";
 import type { LedgerEvent } from "../domain/ledger";
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
@@ -294,11 +296,16 @@ export function serializePortfolioBackup(
 }
 
 export function parsePortfolioBackup(backupText: string): PortfolioBackupData {
-  const parsedBackup: unknown = JSON.parse(backupText);
+  let parsedBackup: unknown;
+  try {
+    parsedBackup = JSON.parse(backupText);
+  } catch {
+    throw new AppError("errors.backup.notJson");
+  }
   const backup = parseBackupData(parsedBackup);
 
   if (!backup || !backup.ledger.every(isLedgerEvent)) {
-    throw new Error("Invalid Atlas Portfolio backup.");
+    throw new AppError("errors.backup.invalid");
   }
 
   return {

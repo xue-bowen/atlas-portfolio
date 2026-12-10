@@ -1,3 +1,5 @@
+import { AppError } from "../domain/appError";
+
 import { parsePortfolioBackup } from "./ledgerStorage";
 import type { LedgerEvent } from "../domain/ledger";
 import { parseCsvRows } from "./parseCsvRows";
@@ -23,18 +25,18 @@ export function parseLedgerCsv(source: string): LedgerEvent[] {
   const rows = parseCsvRows(source);
   const headers = rows.shift()?.map((header) => header.trim());
   if (!headers || rows.length === 0) {
-    throw new Error("CSV needs a header and at least one transaction.");
+    throw new AppError("errors.csv.empty");
   }
   if (new Set(headers).size !== headers.length || headers.some((header) => !columns.has(header))) {
-    throw new Error("CSV has a duplicate or unsupported column name.");
+    throw new AppError("errors.csv.badColumns");
   }
   if (requiredColumns.some((column) => !headers.includes(column))) {
-    throw new Error("CSV needs id, occurredAt, accountId, and type columns.");
+    throw new AppError("errors.csv.missingColumns");
   }
 
   const events = rows.map((values, index) => {
     if (values.length !== headers.length) {
-      throw new Error(`CSV row ${index + 2} has ${values.length} fields; expected ${headers.length}.`);
+      throw new AppError("errors.csv.fieldCount", { row: index + 2, count: values.length, expected: headers.length });
     }
     const event: Record<string, unknown> = {};
     headers.forEach((header, columnIndex) => {
@@ -43,7 +45,7 @@ export function parseLedgerCsv(source: string): LedgerEvent[] {
       if (numericColumns.has(header)) {
         const number = Number(value.trim());
         if (!Number.isFinite(number)) {
-          throw new Error(`CSV row ${index + 2} has an invalid ${header}.`);
+          throw new AppError("errors.csv.invalidValue", { row: index + 2, column: header });
         }
         event[header] = number;
       } else {

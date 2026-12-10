@@ -41,6 +41,9 @@ describe("message dictionaries", () => {
     const allowed = new Set([
       "app.name",
       "language.heading",
+      "assetType.ETF",
+      "dataSource.named",
+      "errors.detail",
       // Placeholders only; the call/put word inside is translated.
       "options.contractLabel",
       "options.contractLabelMultiplier",
@@ -51,11 +54,14 @@ describe("message dictionaries", () => {
     }
   });
 
-  it("contains Chinese characters in translated values", () => {
+  it("contains Chinese characters in translated values that have words", () => {
     const zh = new Map(zhEntries);
     for (const [key] of enEntries) {
-      if (key === "app.name" || key.startsWith("options.contractLabel")) continue;
-      expect(zh.get(key), key).toMatch(/\p{Script=Han}/u);
+      if (key === "app.name" || key === "assetType.ETF") continue;
+      const value = zh.get(key) ?? "";
+      // Pure placeholder/punctuation templates such as "{category}：{amount}" need no Han text.
+      if (!/[A-Za-z]/.test(value.replace(/\{\w+\}/g, ""))) continue;
+      expect(value, key).toMatch(/\p{Script=Han}/u);
     }
   });
 

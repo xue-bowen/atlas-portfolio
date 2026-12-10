@@ -78,13 +78,12 @@ import { completedUsCloseDate } from "./domain/completedUsCloseDate";
 import { addStockSplitEvent } from "./domain/addStockSplitEvent";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
-import { useI18n } from "./i18n/useI18n";
-import type { Locale } from "./i18n/locales";
-import { translateRef } from "./i18n/translate";
+import { describeEvent } from "./components/describeEvent";
 import type { MessageKey } from "./i18n/messages";
+import { messageRef, type MessageRef } from "./i18n/translate";
+import { failureRef, providerErrorRef, providerNameRef } from "./i18n/errorMessage";
+import { useI18n } from "./i18n/useI18n";
 import { isOptionEvent } from "./domain/ledger";
-import { describeOptionEventRef } from "./domain/options/describeOptionEvent";
-import { errorMessageRef } from "./domain/options/optionErrors";
 import { calculateOptionsValuation } from "./domain/options/calculateOptionsValuation";
 import { OptionTradeForm } from "./components/options/OptionTradeForm";
 import { OptionSettlementForm } from "./components/options/OptionSettlementForm";
@@ -220,52 +219,51 @@ type TransactionEntryType =
 
 const transactionEntryOptions: Array<{
   type: TransactionEntryType;
-  label: string;
-  labelKey?: MessageKey;
+  labelKey: MessageKey;
 }> = [
-  { type: "BUY", label: "Buy security" },
-  { type: "SELL", label: "Sell security" },
-  { type: "STOCK_SPLIT", label: "Stock split / reverse split" },
-  { type: "OPTION_TRADE", label: "Option trade", labelKey: "options.entry.trade" },
-  { type: "OPTION_SETTLEMENT", label: "Option settlement", labelKey: "options.entry.settlement" },
+  { type: "BUY", labelKey: "buy.heading" },
+  { type: "SELL", labelKey: "sell.heading" },
+  { type: "STOCK_SPLIT", labelKey: "split.heading" },
+  { type: "OPTION_TRADE", labelKey: "options.entry.trade" },
+  { type: "OPTION_SETTLEMENT", labelKey: "options.entry.settlement" },
   {
     type: "CNY_DEPOSIT",
-    label: "CNY deposit",
+    labelKey: "eventType.CNY_DEPOSIT",
   },
   {
     type: "CNY_WITHDRAWAL",
-    label: "CNY withdrawal",
+    labelKey: "eventType.CNY_WITHDRAWAL",
   },
   {
     type: "FX_TO_USD",
-    label: "CNY to USD conversion",
+    labelKey: "conversion.heading",
   },
   {
     type: "DIVIDEND",
-    label: "Dividend",
+    labelKey: "eventType.DIVIDEND",
   },
   {
     type: "INTEREST",
-    label: "Interest income",
+    labelKey: "interest.heading",
   },
-  { type: "FEE", label: "USD expense" },
+  { type: "FEE", labelKey: "expense.heading" },
   {
     type: "IN_KIND_CONTRIBUTION",
-    label: "Payment cashback shares",
+    labelKey: "eventType.IN_KIND_CONTRIBUTION",
   },
 ];
 
 type PositionQuoteState =
   | { status: "LOADING" }
   | { status: "RESOLVED"; resolution: SecurityQuoteResolution }
-  | { status: "ERROR"; error: string };
+  | { status: "ERROR"; error: MessageRef };
 
 type PositionQuoteStates = Record<string, PositionQuoteState>;
 
 type InKindContributionValueState =
   | { status: "LOADING"; inputKey: string }
   | { status: "RESOLVED"; inputKey: string; valueCny: number }
-  | { status: "ERROR"; inputKey: string; error: string };
+  | { status: "ERROR"; inputKey: string; error: MessageRef };
 
 type InKindContributionValueStates = Record<
   string,
@@ -280,68 +278,45 @@ type PendingLedgerMerge = {
   ignoredProfileCount: number;
 };
 
-function describeFxStatus(resolution: FxRateResolution): string {
-  const baseStatus =
+function describeFxStatus(resolution: FxRateResolution): MessageRef {
+  const status = messageRef(
     resolution.status === "PROVIDER_FRESH"
-      ? "Fresh from provider"
+      ? "dataStatus.providerFresh"
       : resolution.status === "CACHE_FRESH"
-        ? "Fresh cache"
-        : "Stale fallback";
+        ? "dataStatus.cacheFresh"
+        : "dataStatus.staleFallback",
+  );
 
   return resolution.refreshError
-    ? `${baseStatus} · refresh failed`
-    : baseStatus;
+    ? messageRef("dataStatus.refreshFailed", { status })
+    : status;
 }
 
 function describeSecurityQuoteStatus(
   resolution: SecurityQuoteResolution,
-): string {
-  const baseStatus =
+): MessageRef {
+  const status = messageRef(
     resolution.status === "PROVIDER_FRESH"
-      ? "Fresh from provider"
+      ? "dataStatus.providerFresh"
       : resolution.status === "CACHE_FRESH"
-        ? "Fresh cache"
-        : "Stale cache";
+        ? "dataStatus.cacheFresh"
+        : "dataStatus.staleCache",
+  );
 
   return resolution.refreshError
-    ? `${baseStatus} · refresh unavailable`
-    : baseStatus;
-}
-
-function displayDateTime(timestamp: string): string {
-  const date = new Date(timestamp);
-
-  return Number.isFinite(date.getTime())
-    ? date.toLocaleString()
-    : timestamp;
+    ? messageRef("dataStatus.refreshUnavailable", { status })
+    : status;
 }
 
 function createLedgerEventId(prefix: string): string {
   return `${prefix}-${Date.now()}`;
 }
 
-const portfolioValuationReasonLabels: Record<
-  Exclude<PortfolioValuationUnavailableReason, "OPTION_MARK_MISSING">,
-  string
-> = {
-  CASH_VALUATION_INCOMPLETE: "a non-zero cash currency lacks an FX rate",
-  SECURITY_COVERAGE_INCOMPLETE:
-    "one or more open positions lack a profile or quote",
-  USD_CNY_RATE_UNAVAILABLE:
-    "USD/CNY is unavailable for securities conversion",
-};
+const portfolioValuationReasonKey = (reason: PortfolioValuationUnavailableReason): MessageKey =>
+  reason === "OPTION_MARK_MISSING" ? "options.valuation.reasonMarkMissing" : `valuation.reason.${reason}`;
 
-const performanceUnavailableReasonLabels: Record<
-  CurrentCnyPerformanceUnavailableReason,
-  string
-> = {
-  NAV_UNAVAILABLE:
-    "Current CNY NAV needs complete security-price and FX coverage.",
-  IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE:
-    "A historical USD/CNY rate is still needed for an in-kind contribution.",
-  XIRR_UNAVAILABLE:
-    "CNY XIRR needs complete NAV and dated investor cash flows with one valid solution.",
-};
+const performanceUnavailableReasonKey = (reason: CurrentCnyPerformanceUnavailableReason): MessageKey =>
+  `performance.reason.${reason}`;
 
 function currentLocalDate(now: Date = new Date()): string {
   const year = now.getFullYear();
@@ -362,52 +337,14 @@ function inKindContributionInputKey(
   return `${event.occurredAt}:${event.quantity}:${event.priceUsd}`;
 }
 
-function describeEvent(event: LedgerEvent, locale: Locale = "en"): string {
-  if (isOptionEvent(event)) return translateRef(locale, describeOptionEventRef(event));
-  switch (event.type) {
-    case "CNY_DEPOSIT":
-      return `Deposit ¥${event.amountCny.toFixed(2)}`;
-    case "CNY_WITHDRAWAL":
-      return `Withdraw ¥${event.amountCny.toFixed(2)}`;
-    case "FX_TO_USD":
-      return `Exchange ¥${event.amountCny.toFixed(2)} → $${event.amountUsd.toFixed(2)}`;
-    case "FX_TO_CNY":
-      return `Exchange $${event.amountUsd.toFixed(2)} → ¥${event.amountCny.toFixed(2)}`;
-    case "BUY":
-      return `Buy ${event.quantity} ${event.symbol} @ $${event.priceUsd.toFixed(2)}`;
-    case "SELL":
-      return `Sell ${event.quantity} ${event.symbol} @ $${event.priceUsd.toFixed(2)}`;
-    case "STOCK_SPLIT":
-      return `Split ${event.symbol}: ${event.newShares} new for ${event.oldShares} old shares`;
-    case "IN_KIND_CONTRIBUTION":
-      return `Payment cashback: ${event.quantity} ${event.symbol} @ $${event.priceUsd.toFixed(2)}`;
-    case "DIVIDEND":
-      return `${event.symbol} dividend: $${event.grossAmountUsd.toFixed(2)} gross`;
-    case "INTEREST":
-      if ("amountUsd" in event) {
-        return `Interest received after tax: ${usd.format(event.amountUsd)}`;
-      }
-
-      return `Interest received after tax: ${currencyFormatters[
-        event.currency
-      ].format(event.amount)}`;
-    case "FEE":
-      return `${
-        event.category === "ADR_FEE"
-          ? "ADR custody fee"
-          : event.category === "COMMISSION"
-            ? "Commission"
-            : "Other USD expense"
-      }: ${usd.format(event.amountUsd)}`;
-  }
-}
-
 export default function App() {
-  const { t, tRef, locale } = useI18n();
+  const { t, tRef, tNodes, fmt } = useI18n();
+  const joinWithAnd = (items: readonly string[]): string =>
+    items.reduce((joined, item) => (joined ? t("common.listAnd", { first: joined, second: item }) : item), "");
   const [ledger, setLedger] = useState<LedgerEvent[]>([]);
   const [isPersonalLedger, setIsPersonalLedger] = useState(false);
   const [ledgerLoadState, setLedgerLoadState] = useState<
-    { status: "LOADING" } | { status: "READY" } | { status: "ERROR"; message: string }
+    { status: "LOADING" } | { status: "READY" } | { status: "ERROR"; message: MessageRef }
   >({ status: "LOADING" });
   const initialLedgerLoadPromise = useRef<Promise<LedgerLoadResult> | null>(null);
   const ledgerWriteInFlight = useRef(false);
@@ -463,9 +400,9 @@ export default function App() {
   >(null);
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [isMoreNavigationOpen, setIsMoreNavigationOpen] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<MessageRef | null>(null);
   const [pendingLedgerMerge, setPendingLedgerMerge] = useState<PendingLedgerMerge | null>(null);
-  const [ledgerMergeError, setLedgerMergeError] = useState("");
+  const [ledgerMergeError, setLedgerMergeError] = useState<MessageRef | null>(null);
   const [securityProfileRegistry, setSecurityProfileRegistry] = useState(
     loadSecurityProfileRegistry,
   );
@@ -480,7 +417,7 @@ export default function App() {
   const [valuationFxRates, setValuationFxRates] =
     useState<ValuationFxRates>({});
   const [isValuationFxLoading, setIsValuationFxLoading] = useState(false);
-  const [valuationFxError, setValuationFxError] = useState("");
+  const [valuationFxErrors, setValuationFxErrors] = useState<MessageRef[]>([]);
   const [inKindContributionValueStates, setInKindContributionValueStates] =
     useState<InKindContributionValueStates>({});
   const inKindContributionValueRequestId = useRef(0);
@@ -502,7 +439,7 @@ export default function App() {
         if (!active) return;
         setLedgerLoadState({
           status: "ERROR",
-          message: error instanceof Error ? error.message : "Local ledger could not be loaded.",
+          message: failureRef(error, "errors.ledgerLoad"),
         });
       },
     );
@@ -512,7 +449,7 @@ export default function App() {
   const refreshValuationFxRates = useCallback(
     async (forceRefresh: boolean) => {
       setIsValuationFxLoading(true);
-      setValuationFxError("");
+      setValuationFxErrors([]);
 
       const results = await Promise.all(
         valuationFxRequests.map(async (item) => {
@@ -526,10 +463,7 @@ export default function App() {
           } catch (error) {
             return {
               item,
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Unknown valuation FX error.",
+              error: failureRef(error, "errors.valuationFx", "errors.detail"),
             };
           }
         }),
@@ -548,10 +482,11 @@ export default function App() {
       });
 
       const errors = results
-        .filter((result) => "error" in result)
-        .map((result) => `${result.item.label}: ${result.error}`);
+        .flatMap((result) => result.error
+          ? [messageRef("errors.labelled", { label: result.item.label, detail: result.error })]
+          : []);
 
-      setValuationFxError(errors.join(" "));
+      setValuationFxErrors(errors);
       setIsValuationFxLoading(false);
     },
     [],
@@ -611,10 +546,7 @@ export default function App() {
               state: {
                 status: "ERROR" as const,
                 inputKey: inKindContributionInputKey(event),
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Unknown historical USD/CNY error.",
+                error: failureRef(error, "errors.historicalFx"),
               },
             };
           }
@@ -752,10 +684,10 @@ export default function App() {
     .sort();
   const securityQuoteDateRange =
     securityQuoteDates.length === 0
-      ? "Unavailable"
+      ? t("common.unavailable")
       : securityQuoteDates[0] === securityQuoteDates.at(-1)
         ? securityQuoteDates[0]
-        : `${securityQuoteDates[0]} to ${securityQuoteDates.at(-1)}`;
+        : t("common.dateRange", { start: securityQuoteDates[0], end: securityQuoteDates.at(-1) ?? "" });
   const staleSecurityQuoteCount = Object.values(positionQuoteStates).filter(
     (state) =>
       state.status === "RESOLVED" &&
@@ -1071,14 +1003,14 @@ export default function App() {
   );
   let projectedSellBalances: ReturnType<typeof calculateBalances> | undefined;
   let sellImpact: { proceedsUsd: number; realizedPnlUsd: number } | undefined;
-  let sellPreviewError = "";
+  let sellPreviewError: MessageRef | undefined;
 
   if (isSellPreviewComplete) {
     if (
       !previewSellPosition ||
       previewSellQuantity > previewSellPosition.quantity
     ) {
-      sellPreviewError = "Sell quantity cannot exceed the current position.";
+      sellPreviewError = messageRef("status.sellExceedsPosition");
     } else {
       try {
         const sale: LedgerEvent = {
@@ -1115,16 +1047,13 @@ export default function App() {
             ]),
           ].every(Number.isFinite)
         ) {
-          throw new Error("Sale amounts are too large. Enter smaller values.");
+          sellPreviewError = messageRef("status.saleTooLarge");
+        } else {
+          sellImpact = { proceedsUsd, realizedPnlUsd };
+          projectedSellBalances = projected;
         }
-
-        sellImpact = { proceedsUsd, realizedPnlUsd };
-        projectedSellBalances = projected;
       } catch (error) {
-        sellPreviewError =
-          error instanceof Error
-            ? error.message
-            : "This sale is not valid in chronological ledger order.";
+        sellPreviewError = failureRef(error, "status.saleInvalidOrder");
       }
     }
   }
@@ -1181,10 +1110,7 @@ export default function App() {
               positionSymbol: profile.positionSymbol,
               state: {
                 status: "ERROR" as const,
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Unknown security quote error.",
+                error: failureRef(error, "errors.securityQuote"),
               },
             };
           }
@@ -1243,7 +1169,7 @@ export default function App() {
 
     if (!positionExists || !providerSymbol || !exchange) {
       setMessage(
-        "Choose a historical position and enter its market-data symbol and exchange.",
+        messageRef("status.profileIncomplete"),
       );
       return;
     }
@@ -1271,21 +1197,15 @@ export default function App() {
         status: "LOADED",
         profiles: savedProfiles,
       });
-      setMessage(
-        `Security profile for ${positionSymbol} saved locally in this browser.`,
-      );
+      setMessage(messageRef("status.profileSaved", { symbol: positionSymbol }));
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? `Could not save the security profile: ${error.message}`
-          : "Could not save the security profile.",
-      );
+      setMessage(failureRef(error, "status.profileSaveFailedUnknown", "status.profileSaveFailed"));
     }
   }
 
   async function persistLedgerChanges(events: LedgerEvent[]): Promise<boolean> {
     if (ledgerWriteInFlight.current) {
-      setMessage("Please wait for the current ledger save to finish.");
+      setMessage(messageRef("status.waitForSave"));
       return false;
     }
     ledgerWriteInFlight.current = true;
@@ -1294,11 +1214,7 @@ export default function App() {
       setLedger(orderedEvents);
       return true;
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? `Could not save the transaction: ${error.message}`
-          : "Could not save the transaction in chronological order.",
-      );
+      setMessage(failureRef(error, "status.transactionSaveFailedUnknown", "status.transactionSaveFailed"));
       return false;
     } finally {
       ledgerWriteInFlight.current = false;
@@ -1306,7 +1222,7 @@ export default function App() {
   }
 
   async function startEmptyPersonalLedger() {
-    setMessage("Initializing your personal ledger…");
+    setMessage(messageRef("status.initializing"));
     try {
       const emptyLedger = await personalLedgerStore.write([]);
       window.localStorage.setItem(LEDGER_MIGRATION_MARKER_KEY, "true");
@@ -1317,9 +1233,9 @@ export default function App() {
       setSelectedLedgerEventId(null);
       setLedger(emptyLedger);
       setIsPersonalLedger(true);
-      setMessage("Empty personal ledger initialized locally in this browser.");
+      setMessage(messageRef("status.initialized"));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not initialize the personal ledger.");
+      setMessage(failureRef(error, "status.initFailed"));
     }
   }
 
@@ -1329,7 +1245,7 @@ export default function App() {
     const amountCny = Number(depositAmount);
 
     if (!canSaveDeposit) {
-      setMessage("Please enter a valid date and a positive CNY amount.");
+      setMessage(messageRef("status.invalidCnyAmount"));
       return;
     }
 
@@ -1339,7 +1255,7 @@ export default function App() {
       accountId: "personal-main",
       type: "CNY_DEPOSIT",
       amountCny,
-      note: depositNote.trim() || "Manual CNY deposit",
+      note: depositNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, deposit])) {
@@ -1347,7 +1263,7 @@ export default function App() {
     }
     setDepositAmount("");
     setDepositNote("");
-    setMessage("Deposit saved locally in this browser.");
+    setMessage(messageRef("status.depositSaved"));
   }
 
   async function addCnyWithdrawal(event: FormEvent<HTMLFormElement>) {
@@ -1356,12 +1272,12 @@ export default function App() {
     const amountCny = Number(withdrawalAmount);
 
     if (!isWithdrawalPreviewComplete) {
-      setMessage("Please enter a valid date and a positive CNY amount.");
+      setMessage(messageRef("status.invalidCnyAmount"));
       return;
     }
 
     if (!canSaveWithdrawal) {
-      setMessage("Withdrawal cannot exceed current CNY cash.");
+      setMessage(messageRef("status.withdrawalExceedsCash"));
       return;
     }
 
@@ -1371,7 +1287,7 @@ export default function App() {
       accountId: "personal-main",
       type: "CNY_WITHDRAWAL",
       amountCny,
-      note: withdrawalNote.trim() || "Manual CNY withdrawal",
+      note: withdrawalNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, withdrawal])) {
@@ -1379,7 +1295,7 @@ export default function App() {
     }
     setWithdrawalAmount("");
     setWithdrawalNote("");
-    setMessage("CNY withdrawal saved locally in this browser.");
+    setMessage(messageRef("status.withdrawalSaved"));
   }
 
   async function addFxToUsd(event: FormEvent<HTMLFormElement>) {
@@ -1389,17 +1305,17 @@ export default function App() {
     const amountUsd = Number(fxAmountUsd);
 
     if (!isFxPreviewComplete) {
-      setMessage("Please enter a valid date, CNY amount, and USD amount.");
+      setMessage(messageRef("status.invalidConversion"));
       return;
     }
 
     if (fxExceedsCnyCash) {
-      setMessage("CNY spent cannot exceed current CNY cash.");
+      setMessage(messageRef("status.conversionExceedsCash"));
       return;
     }
 
     if (!canSaveFx) {
-      setMessage("Conversion amounts are too large. Enter smaller values.");
+      setMessage(messageRef("status.conversionTooLarge"));
       return;
     }
 
@@ -1410,7 +1326,7 @@ export default function App() {
       type: "FX_TO_USD",
       amountCny,
       amountUsd,
-      note: fxNote.trim() || "Manual CNY to USD conversion",
+      note: fxNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, fxConversion])) {
@@ -1419,7 +1335,7 @@ export default function App() {
     setFxAmountCny("");
     setFxAmountUsd("");
     setFxNote("");
-    setMessage("FX conversion saved locally in this browser.");
+    setMessage(messageRef("status.conversionSaved"));
   }
 
   async function addBuy(event: FormEvent<HTMLFormElement>) {
@@ -1441,7 +1357,7 @@ export default function App() {
       feeUsd < 0
     ) {
       setMessage(
-        "Please enter a valid date, symbol, quantity, USD price, and fee.",
+        messageRef("status.invalidTrade"),
       );
       return;
     }
@@ -1449,7 +1365,7 @@ export default function App() {
     const tradeCost = quantity * priceUsd + feeUsd;
 
     if (tradeCost > balances.usdCash) {
-      setMessage("Trade cost cannot exceed current USD cash.");
+      setMessage(messageRef("status.tradeExceedsCash"));
       return;
     }
 
@@ -1462,7 +1378,7 @@ export default function App() {
       quantity,
       priceUsd,
       feeUsd,
-      note: buyNote.trim() || "Manual security purchase",
+      note: buyNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, buy])) {
@@ -1473,7 +1389,7 @@ export default function App() {
     setBuyPriceUsd("");
     setBuyFeeUsd("0");
     setBuyNote("");
-    setMessage("Buy transaction saved locally in this browser.");
+    setMessage(messageRef("status.buySaved"));
   }
 
   async function addSell(event: FormEvent<HTMLFormElement>) {
@@ -1495,7 +1411,7 @@ export default function App() {
       feeUsd < 0
     ) {
       setMessage(
-        "Please enter a valid date, symbol, quantity, USD price, and fee.",
+        messageRef("status.invalidTrade"),
       );
       return;
     }
@@ -1505,15 +1421,12 @@ export default function App() {
     );
 
     if (!position || quantity > position.quantity) {
-      setMessage("Sell quantity cannot exceed the current position.");
+      setMessage(messageRef("status.sellExceedsPosition"));
       return;
     }
 
     if (!canSaveSell) {
-      setMessage(
-        sellPreviewError ||
-          "Complete the required fields to preview this sale.",
-      );
+      setMessage(sellPreviewError ?? messageRef("sell.incomplete"));
       return;
     }
 
@@ -1526,7 +1439,7 @@ export default function App() {
       quantity,
       priceUsd,
       feeUsd,
-      note: sellNote.trim() || "Manual security sale",
+      note: sellNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, sell])) {
@@ -1537,7 +1450,7 @@ export default function App() {
     setSellPriceUsd("");
     setSellFeeUsd("0");
     setSellNote("");
-    setMessage("Sell transaction saved locally in this browser.");
+    setMessage(messageRef("status.sellSaved"));
   }
 
   async function addCashbackShares(event: FormEvent<HTMLFormElement>) {
@@ -1556,7 +1469,7 @@ export default function App() {
       priceUsd <= 0
     ) {
       setMessage(
-        "Please enter a valid date, symbol, quantity, and USD acquisition price.",
+        messageRef("status.invalidCashback"),
       );
       return;
     }
@@ -1571,8 +1484,7 @@ export default function App() {
       quantity,
       priceUsd,
       currency: "USD",
-      note:
-        cashbackNote.trim() || "Payment cashback received directly as shares",
+      note: cashbackNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, contribution])) {
@@ -1583,7 +1495,7 @@ export default function App() {
     setCashbackPriceUsd("");
     setCashbackNote("");
     setMessage(
-      "Cashback shares saved as a non-cash contribution. Cash balances were not changed.",
+      messageRef("status.cashbackSaved"),
     );
   }
 
@@ -1605,7 +1517,7 @@ export default function App() {
       withholdingTaxUsd > grossAmountUsd
     ) {
       setMessage(
-        "Please enter a valid date, symbol, gross USD amount, and withholding tax.",
+        messageRef("status.invalidDividend"),
       );
       return;
     }
@@ -1621,7 +1533,7 @@ export default function App() {
         netDividendUsd <= 0)
     ) {
       setMessage(
-        "Reinvestment requires a positive net dividend and USD price.",
+        messageRef("status.reinvestInvalid"),
       );
       return;
     }
@@ -1635,10 +1547,7 @@ export default function App() {
       grossAmountUsd,
       withholdingTaxUsd,
       note:
-        dividendNote.trim() ||
-        (isReinvested
-          ? "Manual dividend payment with reinvestment"
-          : "Manual cash dividend payment"),
+        dividendNote.trim() || undefined,
     };
 
     const reinvestment: LedgerEvent[] = isReinvested
@@ -1652,6 +1561,7 @@ export default function App() {
             quantity: reinvestmentQuantity,
             priceUsd: reinvestmentPriceUsd,
             feeUsd: 0,
+            // Stored ledger data, deliberately not translated (see docs/I18N.md).
             note: "Automatic dividend reinvestment",
           },
         ]
@@ -1665,9 +1575,7 @@ export default function App() {
     setDividendReinvestmentPriceUsd("");
     setDividendNote("");
     setMessage(
-      isReinvested
-        ? "Dividend and reinvestment saved locally in this browser."
-        : "Cash dividend saved locally in this browser.",
+      messageRef(isReinvested ? "status.dividendReinvestSaved" : "status.dividendSaved"),
     );
   }
 
@@ -1677,7 +1585,7 @@ export default function App() {
     const amount = Number(interestAmount);
 
     if (!interestDate || !Number.isFinite(amount) || amount <= 0) {
-      setMessage("Please enter a valid date and a positive amount received.");
+      setMessage(messageRef("status.invalidInterest"));
       return;
     }
 
@@ -1688,8 +1596,7 @@ export default function App() {
       type: "INTEREST",
       currency: interestCurrency,
       amount,
-      note:
-        interestNote.trim() || "Manual interest payment received after tax",
+      note: interestNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, interest])) {
@@ -1697,9 +1604,7 @@ export default function App() {
     }
     setInterestAmount("");
     setInterestNote("");
-    setMessage(
-      `${interestCurrency} interest saved locally as an after-tax amount.`,
-    );
+    setMessage(messageRef("status.interestSaved", { currency: interestCurrency }));
   }
 
   async function addUsdExpense(event: FormEvent<HTMLFormElement>) {
@@ -1708,12 +1613,12 @@ export default function App() {
     const amountUsd = Number(expenseAmountUsd);
 
     if (!expenseDate || !Number.isFinite(amountUsd) || amountUsd <= 0) {
-      setMessage("Please enter a valid date and a positive USD amount.");
+      setMessage(messageRef("status.invalidUsdAmount"));
       return;
     }
 
     if (amountUsd > balances.usdCash) {
-      setMessage("USD expense cannot exceed current USD cash.");
+      setMessage(messageRef("status.expenseExceedsCash"));
       return;
     }
 
@@ -1725,10 +1630,7 @@ export default function App() {
       amountUsd,
       category: expenseCategory,
       note:
-        expenseNote.trim() ||
-        (expenseCategory === "ADR_FEE"
-          ? "Manual ADR custody fee"
-          : "Manual other USD expense"),
+        expenseNote.trim() || undefined,
     };
 
     if (!await persistLedgerChanges([...ledger, expense])) {
@@ -1737,9 +1639,7 @@ export default function App() {
     setExpenseAmountUsd("");
     setExpenseNote("");
     setMessage(
-      expenseCategory === "ADR_FEE"
-        ? "ADR custody fee saved locally in this browser."
-        : "Other USD expense saved locally in this browser.",
+      messageRef(expenseCategory === "ADR_FEE" ? "status.adrFeeSaved" : "status.otherExpenseSaved"),
     );
   }
 
@@ -1748,7 +1648,7 @@ export default function App() {
 
     if (securityProfileRegistry.status === "INVALID") {
       setMessage(
-        "Security profiles are invalid. The complete backup was not exported.",
+        messageRef("status.profilesInvalidForExport"),
       );
       return;
     }
@@ -1770,7 +1670,7 @@ export default function App() {
       .slice(0, 10)}.json`;
     downloadLink.click();
     URL.revokeObjectURL(backupUrl);
-    setMessage("Portfolio backup exported as a local JSON file.");
+    setMessage(messageRef("status.backupExported"));
   }
 
   async function importLedgerBackup(event: ChangeEvent<HTMLInputElement>) {
@@ -1808,14 +1708,13 @@ export default function App() {
       setIsPersonalLedger(true);
       setLedgerLoadState({ status: "READY" });
       setMessage(
-        `Imported ${importedBackup.ledger.length} ledger event(s) and ${importedBackup.securityProfiles.length} security profile(s).`,
+        messageRef("status.imported", {
+          events: importedBackup.ledger.length,
+          profiles: importedBackup.securityProfiles.length,
+        }),
       );
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? `Could not import this file: ${error.message}`
-          : "Could not import this file. Please choose a valid backup.",
-      );
+      setMessage(failureRef(error, "status.importFailedUnknown", "status.importFailed"));
     } finally {
       fileInput.value = "";
     }
@@ -1827,10 +1726,11 @@ export default function App() {
     if (!file) return;
 
     setPendingLedgerMerge(null);
-    setLedgerMergeError("");
+    setLedgerMergeError(null);
     try {
       if (!isPersonalLedger || ledgerLoadState.status !== "READY") {
-        throw new Error("Start a personal ledger before merging transactions.");
+        setLedgerMergeError(messageRef("status.mergeNeedsLedger"));
+        return;
       }
       const isCsv = file.name.toLowerCase().endsWith(".csv");
       const backup = isCsv
@@ -1845,8 +1745,7 @@ export default function App() {
         ignoredProfileCount: backup.securityProfiles.length,
       });
     } catch (error) {
-      const ref = errorMessageRef(error);
-      setLedgerMergeError(ref ? tRef(ref) : error instanceof Error ? error.message : "Could not preview this import.");
+      setLedgerMergeError(failureRef(error, "status.mergePreviewFailed"));
     } finally {
       fileInput.value = "";
     }
@@ -1856,15 +1755,15 @@ export default function App() {
     if (!pendingLedgerMerge) return;
     if (pendingLedgerMerge.sourceLedger !== ledger) {
       setPendingLedgerMerge(null);
-      setLedgerMergeError("The ledger changed after this preview. Select the file again.");
+      setLedgerMergeError(messageRef("status.mergeStale"));
       return;
     }
     const merged = previewLedgerMerge(ledger, pendingLedgerMerge.incoming);
     if (merged.added.length === 0) return;
     if (!await persistLedgerChanges(merged.ledger)) return;
     setPendingLedgerMerge(null);
-    setLedgerMergeError("");
-    setMessage(`Merged ${merged.added.length} event(s); skipped ${merged.skippedCount} matching ID(s).`);
+    setLedgerMergeError(null);
+    setMessage(messageRef("status.merged", { added: merged.added.length, skipped: merged.skippedCount }));
   }
 
   function openTransactionEntry() {
@@ -1881,11 +1780,11 @@ export default function App() {
       const updatedLedger = replaceLedgerEvent(ledger, replacement);
       if (!await persistLedgerChanges(updatedLedger)) return false;
       setEditingEventId(null);
-      setMessage("Transaction updated and the entire ledger recalculated.");
+      setMessage(messageRef("status.editSaved"));
       return true;
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Could not save this edit.",
+        failureRef(error, "status.editFailed"),
       );
       return false;
     }
@@ -1897,7 +1796,10 @@ export default function App() {
     }
 
     const confirmed = window.confirm(
-      `Delete ${describeEvent(selectedLedgerEvent, locale)} on ${selectedLedgerEvent.occurredAt}? Atlas will recalculate the entire remaining ledger.`,
+      t("status.confirmDelete", {
+        event: describeEvent(selectedLedgerEvent),
+        date: selectedLedgerEvent.occurredAt,
+      }),
     );
 
     if (!confirmed) {
@@ -1914,13 +1816,9 @@ export default function App() {
         return;
       }
       setSelectedLedgerEventId(null);
-      setMessage("Transaction deleted and the remaining ledger recalculated.");
+      setMessage(messageRef("status.deleted"));
     } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? `Could not delete the transaction: ${error.message}`
-          : "Could not delete the transaction because later records would become invalid.",
-      );
+      setMessage(failureRef(error, "status.deleteFailedUnknown", "status.deleteFailed"));
     }
   }
 
@@ -1934,13 +1832,13 @@ export default function App() {
         ) : (
           <section role="alert">
             <h2>{t("recovery.title")}</h2>
-            <p>{ledgerLoadState.message}</p>
+            <p>{tRef(ledgerLoadState.message)}</p>
             <p>{t("recovery.notReplaced")}</p>
             <label>
               {t("recovery.restoreBackup")}
               <input type="file" accept="application/json,.json" onChange={importLedgerBackup} />
             </label>
-            {message && <p>{message}</p>}
+            {message && <p>{tRef(message)}</p>}
           </section>
         )}
       </main>
@@ -1981,9 +1879,7 @@ export default function App() {
           <p className="section-eyebrow">{t("nav.dashboard")}</p>
           <h1>{t("app.name")}</h1>
           <p>
-            {isPersonalLedger
-              ? "Personal ledger saved only in this browser."
-              : "Demo ledger for calculation and development tests."}
+            {t(isPersonalLedger ? "dashboard.personalLedger" : "dashboard.demoLedger")}
           </p>
         </header>
 
@@ -1993,10 +1889,9 @@ export default function App() {
         >
           <div className="page-section-heading">
             <p className="section-eyebrow">{t("nav.transactions")}</p>
-            <h2>Add transaction</h2>
+            <h2>{t("nav.addTransaction")}</h2>
             <p>
-              Choose a transaction type, enter its details, preview the ledger
-              impact, and save it locally.
+              {t("form.intro")}
             </p>
           </div>
 
@@ -2006,7 +1901,7 @@ export default function App() {
                 className="transaction-type-selector"
                 htmlFor="transaction-type"
               >
-                <span>1. Select transaction type</span>
+                <span>{t("form.step1")}</span>
                 <select
                   id="transaction-type"
                   value={selectedTransactionType}
@@ -2016,10 +1911,10 @@ export default function App() {
                     )
                   }
                 >
-                  <option value="">Choose a transaction type</option>
+                  <option value="">{t("form.chooseType")}</option>
                   {transactionEntryOptions.map((option) => (
                     <option key={option.type} value={option.type}>
-                      {option.labelKey ? t(option.labelKey) : option.label} · unified flow
+                      {t("form.typeOption", { label: t(option.labelKey) })}
                     </option>
                   ))}
                 </select>
@@ -2031,7 +1926,7 @@ export default function App() {
                   initialDate={currentLocalDate()}
                   onSave={async (event) => {
                     if (!await persistLedgerChanges(addStockSplitEvent(ledger, event))) return false;
-                    setMessage("Stock split saved. Holdings, costs and historical performance will use the updated ledger.");
+                    setMessage(messageRef("status.splitSaved"));
                     return true;
                   }}
                 />
@@ -2055,15 +1950,15 @@ export default function App() {
               {selectedTransactionType === "BUY" && (
                 <form className="unified-transaction-form" onSubmit={addBuy}>
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>Buy security</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("buy.heading")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={buyDate}
@@ -2072,56 +1967,56 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Instrument</legend>
+                    <legend>{t("form.instrument")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Symbol
+                        {t("common.symbol")}
                         <input
                           type="text"
                           value={buySymbol}
                           onChange={(event) => setBuySymbol(event.target.value)}
-                          placeholder="e.g. VOO"
+                          placeholder={t("form.example", { value: "VOO" })}
                           required
                         />
                       </label>
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <input value="USD" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Execution</legend>
+                    <legend>{t("form.execution")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Quantity
+                        {t("form.quantity")}
                         <input
                           type="number"
                           min="0.000001"
                           step="any"
                           value={buyQuantity}
                           onChange={(event) => setBuyQuantity(event.target.value)}
-                          placeholder="e.g. 2"
+                          placeholder={t("form.example", { value: "2" })}
                           required
                         />
                       </label>
                       <label>
-                        Price (USD per share)
+                        {t("form.priceUsd")}
                         <input
                           type="number"
                           min="0.000001"
                           step="0.000001"
                           value={buyPriceUsd}
                           onChange={(event) => setBuyPriceUsd(event.target.value)}
-                          placeholder="e.g. 500"
+                          placeholder={t("form.example", { value: "500" })}
                           required
                         />
                       </label>
@@ -2129,26 +2024,26 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Costs and notes</legend>
+                    <legend>{t("form.costsAndNotes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Fee (USD)
+                        {t("form.feeUsd")}
                         <input
                           type="number"
                           min="0"
                           step="0.01"
                           value={buyFeeUsd}
                           onChange={(event) => setBuyFeeUsd(event.target.value)}
-                          placeholder="e.g. 1.23"
+                          placeholder={t("form.example", { value: "1.23" })}
                           required
                         />
                       </label>
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={buyNote}
                           onChange={(event) => setBuyNote(event.target.value)}
-                          placeholder="Broker reference or reason"
+                          placeholder={t("buy.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -2160,8 +2055,8 @@ export default function App() {
                     data-testid="buy-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="buy-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="buy-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {isBuyPreviewComplete &&
                     previewBuyTradeCostUsd !== undefined &&
@@ -2169,7 +2064,7 @@ export default function App() {
                     previewBuyResultingCostUsd !== undefined ? (
                       <dl>
                         <div>
-                          <dt>USD cash</dt>
+                          <dt>{t("common.usdCash")}</dt>
                           <dd>
                             {usd.format(balances.usdCash)} →{" "}
                             {usd.format(
@@ -2178,40 +2073,44 @@ export default function App() {
                           </dd>
                         </div>
                         <div>
-                          <dt>Position</dt>
+                          <dt>{t("form.position")}</dt>
                           <dd>
-                            +{previewBuyQuantity} {previewBuySymbol}; resulting{" "}
-                            {previewBuyResultingQuantity}
+                            {t("form.resulting", {
+                              change: `+${previewBuyQuantity} ${previewBuySymbol}`,
+                              result: previewBuyResultingQuantity,
+                            })}
                           </dd>
                         </div>
                         <div>
-                          <dt>Cost basis</dt>
+                          <dt>{t("common.costBasis")}</dt>
                           <dd>
-                            +{usd.format(previewBuyTradeCostUsd)}; resulting{" "}
-                            {usd.format(previewBuyResultingCostUsd)}
+                            {t("form.resulting", {
+                              change: `+${usd.format(previewBuyTradeCostUsd)}`,
+                              result: usd.format(previewBuyResultingCostUsd),
+                            })}
                           </dd>
                         </div>
                         <div>
-                          <dt>Fees</dt>
+                          <dt>{t("form.fees")}</dt>
                           <dd>+{usd.format(previewBuyFeeUsd)}</dd>
                         </div>
                         <div>
-                          <dt>Realized P&amp;L</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("common.realizedPnl")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
-                      <p>Complete the required fields to preview this purchase.</p>
+                      <p>{t("buy.incomplete")}</p>
                     )}
                     {previewBuyTradeCostUsd !== undefined && !canSaveBuy && (
                       <p className="transaction-impact-warning" role="alert">
-                        Purchase cost exceeds current USD cash.
+                        {t("buy.exceedsCash")}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveBuy}>
-                    4. Save purchase
+                    {t("buy.save")}
                   </button>
                 </form>
               )}
@@ -2219,15 +2118,15 @@ export default function App() {
               {selectedTransactionType === "SELL" && (
                 <form className="unified-transaction-form" onSubmit={addSell}>
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>Sell security</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("sell.heading")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={sellDate}
@@ -2236,23 +2135,23 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Instrument</legend>
+                    <legend>{t("form.instrument")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Symbol
+                        {t("common.symbol")}
                         <input
                           type="text"
                           list="open-position-symbols"
                           value={sellSymbol}
                           onChange={(event) => setSellSymbol(event.target.value)}
-                          placeholder="e.g. VOO"
+                          placeholder={t("form.example", { value: "VOO" })}
                           required
                         />
                         <datalist id="open-position-symbols">
@@ -2265,17 +2164,17 @@ export default function App() {
                         </datalist>
                       </label>
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <input value="USD" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Execution</legend>
+                    <legend>{t("form.execution")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Quantity
+                        {t("form.quantity")}
                         <input
                           type="number"
                           min="0.000001"
@@ -2284,12 +2183,12 @@ export default function App() {
                           onChange={(event) =>
                             setSellQuantity(event.target.value)
                           }
-                          placeholder="e.g. 1"
+                          placeholder={t("form.example", { value: "1" })}
                           required
                         />
                       </label>
                       <label>
-                        Price (USD per share)
+                        {t("form.priceUsd")}
                         <input
                           type="number"
                           min="0.000001"
@@ -2298,7 +2197,7 @@ export default function App() {
                           onChange={(event) =>
                             setSellPriceUsd(event.target.value)
                           }
-                          placeholder="e.g. 550"
+                          placeholder={t("form.example", { value: "550" })}
                           required
                         />
                       </label>
@@ -2306,26 +2205,26 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Costs and notes</legend>
+                    <legend>{t("form.costsAndNotes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Fee (USD)
+                        {t("form.feeUsd")}
                         <input
                           type="number"
                           min="0"
                           step="0.01"
                           value={sellFeeUsd}
                           onChange={(event) => setSellFeeUsd(event.target.value)}
-                          placeholder="e.g. 1.23"
+                          placeholder={t("form.example", { value: "1.23" })}
                           required
                         />
                       </label>
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={sellNote}
                           onChange={(event) => setSellNote(event.target.value)}
-                          placeholder="Broker reference or reason"
+                          placeholder={t("buy.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -2337,32 +2236,32 @@ export default function App() {
                     data-testid="sell-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="sell-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="sell-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedSellBalances && sellImpact ? (
                       <dl>
                         <div>
-                          <dt>Net sale proceeds</dt>
+                          <dt>{t("sell.netProceeds")}</dt>
                           <dd>{usd.format(sellImpact.proceedsUsd)}</dd>
                         </div>
                         <div>
-                          <dt>This sale realized P&amp;L</dt>
+                          <dt>{t("sell.realizedPnl")}</dt>
                           <dd>{usd.format(sellImpact.realizedPnlUsd)}</dd>
                         </div>
                         <div>
-                          <dt>Added fees</dt>
+                          <dt>{t("sell.addedFees")}</dt>
                           <dd>{usd.format(previewSellFeeUsd)}</dd>
                         </div>
                         <div>
-                          <dt>USD cash</dt>
+                          <dt>{t("common.usdCash")}</dt>
                           <dd>
                             {usd.format(balances.usdCash)} →{" "}
                             {usd.format(projectedSellBalances.usdCash)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Position</dt>
+                          <dt>{t("form.position")}</dt>
                           <dd>
                             {previewSellPosition?.quantity ?? 0} →{" "}
                             {projectedSellPosition?.quantity ?? 0}{" "}
@@ -2370,21 +2269,21 @@ export default function App() {
                           </dd>
                         </div>
                         <div>
-                          <dt>Cost basis</dt>
+                          <dt>{t("common.costBasis")}</dt>
                           <dd>
                             {usd.format(previewSellPosition?.costUsd ?? 0)} →{" "}
                             {usd.format(projectedSellPosition?.costUsd ?? 0)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Total realized P&amp;L</dt>
+                          <dt>{t("sell.totalRealizedPnl")}</dt>
                           <dd>
                             {usd.format(balances.realizedPnlUsd)} →{" "}
                             {usd.format(projectedSellBalances.realizedPnlUsd)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Total fees</dt>
+                          <dt>{t("common.totalFees")}</dt>
                           <dd>
                             {usd.format(balances.totalFeesUsd)} →{" "}
                             {usd.format(projectedSellBalances.totalFeesUsd)}
@@ -2392,24 +2291,22 @@ export default function App() {
                         </div>
                       </dl>
                     ) : (
-                      <p>Complete the required fields to preview this sale.</p>
+                      <p>{t("sell.incomplete")}</p>
                     )}
                     {projectedSellBalances && (
                       <p>
-                        Proceeds and this sale’s P&amp;L are net of the sale fee.
-                        Position, cost basis, cash, and totals reflect the full
-                        ledger after recalculation, including later transactions.
+                        {t("sell.hint")}
                       </p>
                     )}
                     {sellPreviewError && (
                       <p className="transaction-impact-warning" role="alert">
-                        {sellPreviewError}
+                        {tRef(sellPreviewError)}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveSell}>
-                    4. Save sale
+                    {t("sell.save")}
                   </button>
                 </form>
               )}
@@ -2420,15 +2317,15 @@ export default function App() {
                   onSubmit={addCnyDeposit}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>CNY deposit</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("eventType.CNY_DEPOSIT")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={depositDate}
@@ -2439,17 +2336,17 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Cash flow</legend>
+                    <legend>{t("form.cashFlow")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Amount deposited (CNY)
+                        {t("deposit.amount")}
                         <input
                           type="number"
                           min="0.01"
@@ -2458,28 +2355,28 @@ export default function App() {
                           onChange={(event) =>
                             setDepositAmount(event.target.value)
                           }
-                          placeholder="e.g. 1000"
+                          placeholder={t("form.example", { value: "1000" })}
                           required
                         />
                       </label>
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <input value="CNY" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={depositNote}
                           onChange={(event) =>
                             setDepositNote(event.target.value)
                           }
-                          placeholder="Bank reference or source"
+                          placeholder={t("deposit.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -2491,34 +2388,34 @@ export default function App() {
                     data-testid="deposit-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="deposit-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="deposit-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedDepositBalances ? (
                       <dl>
                         <div>
-                          <dt>CNY deposit</dt>
+                          <dt>{t("eventType.CNY_DEPOSIT")}</dt>
                           <dd>+{cny.format(previewDepositAmountCny)}</dd>
                         </div>
                         <div>
-                          <dt>CNY cash</dt>
+                          <dt>{t("common.cnyCash")}</dt>
                           <dd>
                             {cny.format(balances.cnyCash)} →{" "}
                             {cny.format(projectedDepositBalances.cnyCash)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Other balances</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("form.otherBalances")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
-                      <p>Enter a positive CNY amount to preview this deposit.</p>
+                      <p>{t("deposit.incomplete")}</p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveDeposit}>
-                    4. Save deposit
+                    {t("deposit.save")}
                   </button>
                 </form>
               )}
@@ -2529,15 +2426,15 @@ export default function App() {
                   onSubmit={addCnyWithdrawal}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>CNY withdrawal</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("eventType.CNY_WITHDRAWAL")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={withdrawalDate}
@@ -2548,17 +2445,17 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Cash flow</legend>
+                    <legend>{t("form.cashFlow")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Amount withdrawn (CNY)
+                        {t("withdrawal.amount")}
                         <input
                           type="number"
                           min="0.01"
@@ -2567,28 +2464,28 @@ export default function App() {
                           onChange={(event) =>
                             setWithdrawalAmount(event.target.value)
                           }
-                          placeholder="e.g. 500"
+                          placeholder={t("form.example", { value: "500" })}
                           required
                         />
                       </label>
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <input value="CNY" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={withdrawalNote}
                           onChange={(event) =>
                             setWithdrawalNote(event.target.value)
                           }
-                          placeholder="Bank reference or destination"
+                          placeholder={t("withdrawal.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -2600,39 +2497,39 @@ export default function App() {
                     data-testid="withdrawal-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="withdrawal-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="withdrawal-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedWithdrawalBalances ? (
                       <dl>
                         <div>
-                          <dt>CNY withdrawal</dt>
+                          <dt>{t("eventType.CNY_WITHDRAWAL")}</dt>
                           <dd>{cny.format(-previewWithdrawalAmountCny)}</dd>
                         </div>
                         <div>
-                          <dt>CNY cash</dt>
+                          <dt>{t("common.cnyCash")}</dt>
                           <dd>
                             {cny.format(balances.cnyCash)} →{" "}
                             {cny.format(projectedWithdrawalBalances.cnyCash)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Other balances</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("form.otherBalances")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
-                      <p>Enter a positive CNY amount to preview this withdrawal.</p>
+                      <p>{t("withdrawal.incomplete")}</p>
                     )}
                     {withdrawalExceedsCash && (
                       <p className="transaction-impact-warning" role="alert">
-                        Withdrawal exceeds current CNY cash.
+                        {t("withdrawal.exceedsCash")}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveWithdrawal}>
-                    4. Save withdrawal
+                    {t("withdrawal.save")}
                   </button>
                 </form>
               )}
@@ -2643,15 +2540,15 @@ export default function App() {
                   onSubmit={addFxToUsd}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>CNY to USD conversion</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("conversion.heading")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={fxDate}
@@ -2660,17 +2557,17 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Conversion</legend>
+                    <legend>{t("conversion.section")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        CNY spent
+                        {t("conversion.cnySpent")}
                         <input
                           type="number"
                           min="0.01"
@@ -2679,12 +2576,12 @@ export default function App() {
                           onChange={(event) =>
                             setFxAmountCny(event.target.value)
                           }
-                          placeholder="e.g. 7200"
+                          placeholder={t("form.example", { value: "7200" })}
                           required
                         />
                       </label>
                       <label>
-                        USD received
+                        {t("conversion.usdReceived")}
                         <input
                           type="number"
                           min="0.01"
@@ -2693,7 +2590,7 @@ export default function App() {
                           onChange={(event) =>
                             setFxAmountUsd(event.target.value)
                           }
-                          placeholder="e.g. 1000"
+                          placeholder={t("form.example", { value: "1000" })}
                           required
                         />
                       </label>
@@ -2701,14 +2598,14 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={fxNote}
                           onChange={(event) => setFxNote(event.target.value)}
-                          placeholder="Bank reference or conversion details"
+                          placeholder={t("conversion.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -2720,54 +2617,53 @@ export default function App() {
                     data-testid="fx-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="fx-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="fx-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedFxBalances &&
                     previewFxEffectiveCnyPerUsd !== undefined ? (
                       <dl>
                         <div>
-                          <dt>CNY cash</dt>
+                          <dt>{t("common.cnyCash")}</dt>
                           <dd>
                             {cny.format(balances.cnyCash)} →{" "}
                             {cny.format(projectedFxBalances.cnyCash)}
                           </dd>
                         </div>
                         <div>
-                          <dt>USD cash</dt>
+                          <dt>{t("common.usdCash")}</dt>
                           <dd>
                             {usd.format(balances.usdCash)} →{" "}
                             {usd.format(projectedFxBalances.usdCash)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Effective rate</dt>
+                          <dt>{t("conversion.effectiveRate")}</dt>
                           <dd>
-                            1 USD = {fxRateNumber.format(
-                              previewFxEffectiveCnyPerUsd,
-                            )} CNY
+                            {t("conversion.rateValue", {
+                              rate: fxRateNumber.format(previewFxEffectiveCnyPerUsd),
+                            })}
                           </dd>
                         </div>
                         <div>
-                          <dt>Other balances</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("form.otherBalances")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
                       <p>
-                        Enter positive CNY spent and USD received amounts to
-                        preview this conversion.
+                        {t("conversion.incomplete")}
                       </p>
                     )}
                     {fxExceedsCnyCash && (
                       <p className="transaction-impact-warning" role="alert">
-                        CNY spent exceeds current CNY cash.
+                        {t("conversion.exceedsCash")}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveFx}>
-                    4. Save conversion
+                    {t("conversion.save")}
                   </button>
                 </form>
               )}
@@ -2778,15 +2674,15 @@ export default function App() {
                   onSubmit={addDividend}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>Dividend</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("eventType.DIVIDEND")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={dividendDate}
@@ -2797,33 +2693,33 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                       <label>
-                        Symbol
+                        {t("common.symbol")}
                         <input
                           type="text"
                           value={dividendSymbol}
                           onChange={(event) =>
                             setDividendSymbol(event.target.value)
                           }
-                          placeholder="e.g. VOO"
+                          placeholder={t("form.example", { value: "VOO" })}
                           required
                         />
                       </label>
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <input value="USD" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Payment and tax</legend>
+                    <legend>{t("dividend.paymentAndTax")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Gross amount (USD)
+                        {t("dividend.grossUsd")}
                         <input
                           type="number"
                           min="0.01"
@@ -2832,12 +2728,12 @@ export default function App() {
                           onChange={(event) =>
                             setDividendGrossAmountUsd(event.target.value)
                           }
-                          placeholder="e.g. 6.20"
+                          placeholder={t("form.example", { value: "6.20" })}
                           required
                         />
                       </label>
                       <label>
-                        Withholding tax (USD)
+                        {t("dividend.withholdingUsd")}
                         <input
                           type="number"
                           min="0"
@@ -2846,25 +2742,25 @@ export default function App() {
                           onChange={(event) =>
                             setDividendWithholdingTaxUsd(event.target.value)
                           }
-                          placeholder="e.g. 0.62"
+                          placeholder={t("form.example", { value: "0.62" })}
                           required
                         />
                       </label>
                       <label>
-                        Payment method
+                        {t("dividend.method")}
                         <select
                           value={dividendPaymentMethod}
                           onChange={(event) =>
                             setDividendPaymentMethod(event.target.value)
                           }
                         >
-                          <option value="CASH">Cash dividend</option>
-                          <option value="REINVEST">Reinvest dividend</option>
+                          <option value="CASH">{t("dividend.cash")}</option>
+                          <option value="REINVEST">{t("dividend.reinvest")}</option>
                         </select>
                       </label>
                       {isDividendReinvested && (
                         <label>
-                          Reinvestment price (USD per share)
+                          {t("dividend.reinvestPrice")}
                           <input
                             type="number"
                             min="0.000001"
@@ -2875,7 +2771,7 @@ export default function App() {
                                 event.target.value,
                               )
                             }
-                            placeholder="e.g. 500"
+                            placeholder={t("form.example", { value: "500" })}
                             required
                           />
                         </label>
@@ -2884,16 +2780,16 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={dividendNote}
                           onChange={(event) =>
                             setDividendNote(event.target.value)
                           }
-                          placeholder="Broker reference or payment details"
+                          placeholder={t("dividend.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -2905,21 +2801,21 @@ export default function App() {
                     data-testid="dividend-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="dividend-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="dividend-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedDividendBalances ? (
                       <dl>
                         <div>
-                          <dt>Net dividend</dt>
+                          <dt>{t("dividend.net")}</dt>
                           <dd>+{usd.format(previewDividendNetAmountUsd)}</dd>
                         </div>
                         <div>
-                          <dt>Withholding tax</dt>
+                          <dt>{t("dividend.withholding")}</dt>
                           <dd>{usd.format(previewDividendWithholdingTaxUsd)}</dd>
                         </div>
                         <div>
-                          <dt>USD cash</dt>
+                          <dt>{t("common.usdCash")}</dt>
                           <dd>
                             {usd.format(balances.usdCash)} →{" "}
                             {usd.format(projectedDividendBalances.usdCash)}
@@ -2928,14 +2824,14 @@ export default function App() {
                         {previewDividendReinvestmentShares !== undefined && (
                           <>
                             <div>
-                              <dt>Reinvested shares</dt>
+                              <dt>{t("dividend.reinvestedShares")}</dt>
                               <dd>
                                 +{previewDividendReinvestmentShares.toFixed(6)}{" "}
                                 {previewDividendSymbol}
                               </dd>
                             </div>
                             <div>
-                              <dt>Position</dt>
+                              <dt>{t("form.position")}</dt>
                               <dd>
                                 {previewDividendPosition?.quantity ?? 0} →{" "}
                                 {projectedDividendPosition?.quantity ?? 0}{" "}
@@ -2943,7 +2839,7 @@ export default function App() {
                               </dd>
                             </div>
                             <div>
-                              <dt>Cost basis</dt>
+                              <dt>{t("common.costBasis")}</dt>
                               <dd>
                                 {usd.format(
                                   previewDividendPosition?.costUsd ?? 0,
@@ -2959,11 +2855,7 @@ export default function App() {
                       </dl>
                     ) : (
                       <p>
-                        Complete the dividend and tax details
-                        {isDividendReinvested
-                          ? " plus the reinvestment price"
-                          : ""}{" "}
-                        to preview this payment.
+                        {t(isDividendReinvested ? "dividend.incompleteReinvest" : "dividend.incomplete")}
                       </p>
                     )}
                     {Number.isFinite(previewDividendGrossAmountUsd) &&
@@ -2972,13 +2864,13 @@ export default function App() {
                       previewDividendWithholdingTaxUsd >
                         previewDividendGrossAmountUsd && (
                         <p className="transaction-impact-warning" role="alert">
-                          Withholding tax cannot exceed the gross dividend.
+                          {t("dividend.withholdingExceedsGross")}
                         </p>
                       )}
                   </section>
 
                   <button type="submit" disabled={!canSaveDividend}>
-                    4. Save dividend
+                    {t("dividend.save")}
                   </button>
                 </form>
               )}
@@ -2989,15 +2881,15 @@ export default function App() {
                   onSubmit={addInterest}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>Interest income</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("interest.heading")}</h3>
                   </div>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={interestDate}
@@ -3008,17 +2900,17 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Payment details</legend>
+                    <legend>{t("form.paymentDetails")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <select
                           value={interestCurrency}
                           onChange={(event) =>
@@ -3031,7 +2923,7 @@ export default function App() {
                         </select>
                       </label>
                       <label>
-                        Amount received after tax ({interestCurrency})
+                        {t("interest.amount", { currency: interestCurrency })}
                         <input
                           type="number"
                           min="0.01"
@@ -3040,7 +2932,7 @@ export default function App() {
                           onChange={(event) =>
                             setInterestAmount(event.target.value)
                           }
-                          placeholder="e.g. 12.34"
+                          placeholder={t("form.example", { value: "12.34" })}
                           required
                         />
                       </label>
@@ -3048,16 +2940,16 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={interestNote}
                           onChange={(event) =>
                             setInterestNote(event.target.value)
                           }
-                          placeholder="Bank reference or interest period"
+                          placeholder={t("interest.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -3069,13 +2961,13 @@ export default function App() {
                     data-testid="interest-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="interest-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="interest-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedInterestCash !== undefined ? (
                       <dl>
                         <div>
-                          <dt>Interest received</dt>
+                          <dt>{t("interest.received")}</dt>
                           <dd>
                             +{currencyFormatters[interestCurrency].format(
                               previewInterestAmount,
@@ -3083,7 +2975,7 @@ export default function App() {
                           </dd>
                         </div>
                         <div>
-                          <dt>{interestCurrency} cash</dt>
+                          <dt>{t("interest.currencyCash", { currency: interestCurrency })}</dt>
                           <dd>
                             {currencyFormatters[interestCurrency].format(
                               currentInterestCash,
@@ -3095,20 +2987,19 @@ export default function App() {
                           </dd>
                         </div>
                         <div>
-                          <dt>Other balances</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("form.otherBalances")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
                       <p>
-                        Enter a positive after-tax amount to preview this
-                        interest payment.
+                        {t("interest.incomplete")}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveInterest}>
-                    4. Save interest
+                    {t("interest.save")}
                   </button>
                 </form>
               )}
@@ -3119,20 +3010,18 @@ export default function App() {
                   onSubmit={addUsdExpense}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>USD expense</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("expense.heading")}</h3>
                   </div>
                   <p>
-                    Record ADR custody fees or other USD cash deductions.
-                    Trading commissions belong in the related buy or sell
-                    transaction.
+                    {t("expense.intro")}
                   </p>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={expenseDate}
@@ -3143,17 +3032,17 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Payment details</legend>
+                    <legend>{t("form.paymentDetails")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Expense category
+                        {t("expense.category")}
                         <select
                           value={expenseCategory}
                           onChange={(event) =>
@@ -3162,12 +3051,12 @@ export default function App() {
                             )
                           }
                         >
-                          <option value="ADR_FEE">ADR custody fee</option>
-                          <option value="OTHER">Other USD expense</option>
+                          <option value="ADR_FEE">{t("feeCategory.ADR_FEE")}</option>
+                          <option value="OTHER">{t("feeCategory.OTHER")}</option>
                         </select>
                       </label>
                       <label>
-                        Amount paid (USD)
+                        {t("expense.amount")}
                         <input
                           type="number"
                           min="0.01"
@@ -3176,7 +3065,7 @@ export default function App() {
                           onChange={(event) =>
                             setExpenseAmountUsd(event.target.value)
                           }
-                          placeholder="e.g. 2.50"
+                          placeholder={t("form.example", { value: "2.50" })}
                           required
                         />
                       </label>
@@ -3184,16 +3073,16 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={expenseNote}
                           onChange={(event) =>
                             setExpenseNote(event.target.value)
                           }
-                          placeholder="Broker reference or fee period"
+                          placeholder={t("expense.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -3205,56 +3094,56 @@ export default function App() {
                     data-testid="expense-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="expense-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="expense-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedExpenseBalances ? (
                       <dl>
                         <div>
-                          <dt>Expense</dt>
+                          <dt>{t("expense.expense")}</dt>
                           <dd>-{usd.format(previewExpenseAmountUsd)}</dd>
                         </div>
                         <div>
-                          <dt>Category</dt>
+                          <dt>{t("expense.categoryShort")}</dt>
                           <dd>
                             {expenseCategory === "ADR_FEE"
-                              ? "ADR custody fee"
-                              : "Other USD expense"}
+                              ? t("feeCategory.ADR_FEE")
+                              : t("feeCategory.OTHER")}
                           </dd>
                         </div>
                         <div>
-                          <dt>USD cash</dt>
+                          <dt>{t("common.usdCash")}</dt>
                           <dd>
                             {usd.format(balances.usdCash)} →{" "}
                             {usd.format(projectedExpenseBalances.usdCash)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Accumulated fees</dt>
+                          <dt>{t("form.accumulatedFees")}</dt>
                           <dd>
                             {usd.format(balances.totalFeesUsd)} →{" "}
                             {usd.format(projectedExpenseBalances.totalFeesUsd)}
                           </dd>
                         </div>
                         <div>
-                          <dt>Other balances</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("form.otherBalances")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
                       <p>
-                        Enter a positive USD amount to preview this expense.
+                        {t("expense.incomplete")}
                       </p>
                     )}
                     {expenseExceedsUsdCash && (
                       <p className="transaction-impact-warning" role="alert">
-                        USD expense cannot exceed current USD cash.
+                        {t("expense.exceedsCash")}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveExpense}>
-                    4. Save expense
+                    {t("expense.save")}
                   </button>
                 </form>
               )}
@@ -3265,20 +3154,18 @@ export default function App() {
                   onSubmit={addCashbackShares}
                 >
                   <div className="transaction-flow-heading">
-                    <span>2. Enter details</span>
-                    <h3>Payment cashback shares</h3>
+                    <span>{t("form.step2")}</span>
+                    <h3>{t("eventType.IN_KIND_CONTRIBUTION")}</h3>
                   </div>
                   <p>
-                    Record shares delivered directly by a rewards platform.
-                    This is a non-cash contribution and does not create a cash
-                    deposit or FX conversion.
+                    {t("cashback.intro")}
                   </p>
 
                   <fieldset>
-                    <legend>Basic information</legend>
+                    <legend>{t("form.basicInfo")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Date
+                        {t("common.date")}
                         <input
                           type="date"
                           value={cashbackDate}
@@ -3289,43 +3176,43 @@ export default function App() {
                         />
                       </label>
                       <label>
-                        Account
+                        {t("common.account")}
                         <input value="personal-main" readOnly />
                       </label>
                       <label>
-                        Source
+                        {t("cashback.source")}
                         <input value="Payment cashback" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Instrument</legend>
+                    <legend>{t("form.instrument")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Symbol
+                        {t("common.symbol")}
                         <input
                           type="text"
                           value={cashbackSymbol}
                           onChange={(event) =>
                             setCashbackSymbol(event.target.value)
                           }
-                          placeholder="e.g. VOO"
+                          placeholder={t("form.example", { value: "VOO" })}
                           required
                         />
                       </label>
                       <label>
-                        Currency
+                        {t("form.currency")}
                         <input value="USD" readOnly />
                       </label>
                     </div>
                   </fieldset>
 
                   <fieldset>
-                    <legend>Acquisition details</legend>
+                    <legend>{t("cashback.acquisition")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Actual shares received
+                        {t("cashback.sharesReceived")}
                         <input
                           type="number"
                           min="0.000001"
@@ -3334,12 +3221,12 @@ export default function App() {
                           onChange={(event) =>
                             setCashbackQuantity(event.target.value)
                           }
-                          placeholder="e.g. 0.125"
+                          placeholder={t("form.example", { value: "0.125" })}
                           required
                         />
                       </label>
                       <label>
-                        Acquisition price (USD per share)
+                        {t("cashback.price")}
                         <input
                           type="number"
                           min="0.000001"
@@ -3348,7 +3235,7 @@ export default function App() {
                           onChange={(event) =>
                             setCashbackPriceUsd(event.target.value)
                           }
-                          placeholder="e.g. 500"
+                          placeholder={t("form.example", { value: "500" })}
                           required
                         />
                       </label>
@@ -3356,16 +3243,16 @@ export default function App() {
                   </fieldset>
 
                   <fieldset>
-                    <legend>Notes</legend>
+                    <legend>{t("form.notes")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        Note (optional)
+                        {t("form.noteOptional")}
                         <textarea
                           value={cashbackNote}
                           onChange={(event) =>
                             setCashbackNote(event.target.value)
                           }
-                          placeholder="Reward reference or acquisition details"
+                          placeholder={t("cashback.notePlaceholder")}
                         />
                       </label>
                     </div>
@@ -3377,19 +3264,19 @@ export default function App() {
                     data-testid="cashback-impact-preview"
                   >
                     <div className="transaction-flow-heading">
-                      <span>3. Preview impact</span>
-                      <h3 id="cashback-impact-preview">Ledger impact</h3>
+                      <span>{t("form.step3")}</span>
+                      <h3 id="cashback-impact-preview">{t("form.ledgerImpact")}</h3>
                     </div>
                     {projectedCashbackBalances &&
                     projectedCashbackPosition &&
                     previewCashbackValueUsd !== undefined ? (
                       <dl>
                         <div>
-                          <dt>Contribution value</dt>
+                          <dt>{t("cashback.contributionValue")}</dt>
                           <dd>+{usd.format(previewCashbackValueUsd)}</dd>
                         </div>
                         <div>
-                          <dt>Position</dt>
+                          <dt>{t("form.position")}</dt>
                           <dd>
                             {previewCashbackPosition?.quantity ?? 0} →{" "}
                             {projectedCashbackPosition.quantity}{" "}
@@ -3397,7 +3284,7 @@ export default function App() {
                           </dd>
                         </div>
                         <div>
-                          <dt>Cost basis</dt>
+                          <dt>{t("common.costBasis")}</dt>
                           <dd>
                             {usd.format(
                               previewCashbackPosition?.costUsd ?? 0,
@@ -3406,28 +3293,27 @@ export default function App() {
                           </dd>
                         </div>
                         <div>
-                          <dt>Cash balances</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("cashback.cashBalances")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                         <div>
-                          <dt>Realized P&amp;L</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("common.realizedPnl")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                         <div>
-                          <dt>Accumulated fees</dt>
-                          <dd>Unchanged</dd>
+                          <dt>{t("form.accumulatedFees")}</dt>
+                          <dd>{t("form.unchanged")}</dd>
                         </div>
                       </dl>
                     ) : (
                       <p>
-                        Complete the instrument and acquisition details to
-                        preview this non-cash contribution.
+                        {t("cashback.incomplete")}
                       </p>
                     )}
                   </section>
 
                   <button type="submit" disabled={!canSaveCashback}>
-                    4. Save cashback shares
+                    {t("cashback.save")}
                   </button>
                 </form>
               )}
@@ -3436,18 +3322,17 @@ export default function App() {
 
       {!isPersonalLedger && (
         <section>
-          <h2>Start personal ledger</h2>
+          <h2>{t("personal.heading")}</h2>
           <p>
-            The current records are anonymous demo data. Start with an empty
-            personal ledger before entering real transactions.
+            {t("personal.intro")}
           </p>
           <button type="button" onClick={startEmptyPersonalLedger}>
-            Start with an empty personal ledger
+            {t("personal.start")}
           </button>
         </section>
       )}
 
-      {message && <p>{message}</p>}
+      {message && <p>{tRef(message)}</p>}
 
         </section>
 
@@ -3456,17 +3341,16 @@ export default function App() {
         <h2>{t("language.heading")}</h2>
         <p>{t("language.description")}</p>
         <LanguageToggle className="language-toggle-settings" />
-        <h2>Local backup</h2>
+        <h2>{t("backup.heading")}</h2>
         <p>
-          Export before entering more history. Imported files replace the
-          local browser ledger and security profiles.
+          {t("backup.intro")}
         </p>
         <button type="button" onClick={exportLedgerBackup}>
-          Export JSON backup
+          {t("backup.export")}
         </button>
         <p>
           <label>
-            Import JSON backup{" "}
+            {t("backup.import")}{" "}
             <input
               type="file"
               accept="application/json,.json"
@@ -3474,19 +3358,18 @@ export default function App() {
             />
           </label>
         </p>
-        <h3>Merge transactions</h3>
+        <h3>{t("merge.heading")}</h3>
         <p>
-          Add transactions from an Atlas JSON backup, event array, or{" "}
-          <a href="https://github.com/xue-bowen/atlas-portfolio/blob/main/docs/CSV_IMPORT.md" target="_blank" rel="noreferrer">
-            documented CSV batch
-          </a>{" "}
-          to this personal ledger. Matching event IDs are skipped; a changed
-          event with the same ID or an invalid combined timeline is rejected.
-          Security profiles in the file are not merged. Review the preview
-          before saving.
+          {tNodes("merge.intro", {
+            csvLink: (
+              <a href="https://github.com/xue-bowen/atlas-portfolio/blob/main/docs/CSV_IMPORT.md" target="_blank" rel="noreferrer">
+                {t("merge.csvLink")}
+              </a>
+            ),
+          })}
         </p>
         <label>
-          Choose JSON or CSV batch{" "}
+          {t("merge.choose")}{" "}
           <input
             type="file"
             accept="application/json,.json,text/csv,.csv"
@@ -3494,46 +3377,46 @@ export default function App() {
             onChange={previewBatchImport}
           />
         </label>
-        {ledgerMergeError && <p role="alert">{ledgerMergeError}</p>}
+        {ledgerMergeError && <p role="alert">{tRef(ledgerMergeError)}</p>}
         {pendingLedgerMerge && (
-          <section aria-label="Batch import preview" className="transaction-impact-preview">
-            <h4>Batch import preview</h4>
+          <section aria-label={t("merge.preview")} className="transaction-impact-preview">
+            <h4>{t("merge.preview")}</h4>
             <p>{pendingLedgerMerge.fileName}</p>
             <dl>
-              <div><dt>New events</dt><dd>{pendingLedgerMerge.preview.added.length}</dd></div>
-              <div><dt>Matching IDs skipped</dt><dd>{pendingLedgerMerge.preview.skippedCount}</dd></div>
-              <div><dt>Ledger after merge</dt><dd>{pendingLedgerMerge.preview.ledger.length} events</dd></div>
-              <div><dt>CNY cash after merge</dt><dd>{cny.format(batchImportBalances!.cnyCash)}</dd></div>
-              <div><dt>USD cash after merge</dt><dd>{usd.format(batchImportBalances!.usdCash)}</dd></div>
+              <div><dt>{t("merge.newEvents")}</dt><dd>{pendingLedgerMerge.preview.added.length}</dd></div>
+              <div><dt>{t("merge.skipped")}</dt><dd>{pendingLedgerMerge.preview.skippedCount}</dd></div>
+              <div><dt>{t("merge.ledgerAfter")}</dt><dd>{t("merge.eventCount", { count: pendingLedgerMerge.preview.ledger.length })}</dd></div>
+              <div><dt>{t("merge.cnyAfter")}</dt><dd>{cny.format(batchImportBalances!.cnyCash)}</dd></div>
+              <div><dt>{t("merge.usdAfter")}</dt><dd>{usd.format(batchImportBalances!.usdCash)}</dd></div>
             </dl>
             {pendingLedgerMerge.ignoredProfileCount > 0 && (
-              <p>{pendingLedgerMerge.ignoredProfileCount} security profile(s) in this file will not be merged.</p>
+              <p>{t("merge.ignoredProfiles", { count: pendingLedgerMerge.ignoredProfileCount })}</p>
             )}
             {pendingLedgerMerge.preview.added.length > 0 && (
               <ol>
                 {pendingLedgerMerge.preview.added.slice(0, 10).map((event) => (
-                  <li key={event.id}>{event.occurredAt} · {describeEvent(event, locale)}</li>
+                  <li key={event.id}>{event.occurredAt} · {tRef(describeEvent(event))}</li>
                 ))}
               </ol>
             )}
             {pendingLedgerMerge.preview.added.length > 10 && (
-              <p>Showing the first 10 new events.</p>
+              <p>{t("merge.firstTen")}</p>
             )}
             <button type="button" disabled={pendingLedgerMerge.preview.added.length === 0} onClick={() => void confirmBatchImport()}>
-              Save merged transactions
+              {t("merge.save")}
             </button>{" "}
-            <button type="button" onClick={() => setPendingLedgerMerge(null)}>Cancel import</button>
+            <button type="button" onClick={() => setPendingLedgerMerge(null)}>{t("merge.cancel")}</button>
           </section>
         )}
       </section>
 
       <section id="cash" className="page-section">
         <p className="section-eyebrow">{t("nav.cash")}</p>
-        <h2>Current balances</h2>
+        <h2>{t("balances.heading")}</h2>
         <ul>
-          <li>CNY cash: {cny.format(balances.cnyCash)}</li>
-          <li>HKD cash: {hkd.format(balances.hkdCash)}</li>
-          <li>USD cash: {usd.format(balances.usdCash)}</li>
+          <li>{t("balances.cny", { amount: cny.format(balances.cnyCash) })}</li>
+          <li>{t("balances.hkd", { amount: hkd.format(balances.hkdCash) })}</li>
+          <li>{t("balances.usd", { amount: usd.format(balances.usdCash) })}</li>
         </ul>
       </section>
 
@@ -3544,110 +3427,103 @@ export default function App() {
         data-testid="portfolio-valuation"
       >
         <div>
-          <h2 id="portfolio-valuation">Total portfolio value in CNY</h2>
-          <p>
-            Cash plus the latest covered securities value, translated with the
-            displayed valuation FX rate. This read-only estimate never changes
-            ledger cash, positions, costs, or transaction FX rates.
-          </p>
+          <h2 id="portfolio-valuation">{t("valuation.heading")}</h2>
+          <p>{t("valuation.intro")}</p>
         </div>
 
         <dl className="portfolio-valuation-grid">
           <div className="portfolio-valuation-total">
-            <dt>Total portfolio value</dt>
+            <dt>{t("valuation.total")}</dt>
             <dd>
               {portfolioValuation.totalPortfolioValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(portfolioValuation.totalPortfolioValueCny)}
             </dd>
-            <small>Cash plus complete securities value</small>
+            <small>{t("valuation.totalHint")}</small>
           </div>
           <div>
-            <dt>Total cash value</dt>
+            <dt>{t("valuation.totalCash")}</dt>
             <dd>
               {portfolioValuation.totalCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(portfolioValuation.totalCashValueCny)}
             </dd>
-            <small>All cash currencies translated to CNY</small>
+            <small>{t("valuation.totalCashHint")}</small>
           </div>
           <div>
-            <dt>Securities value</dt>
+            <dt>{t("valuation.securities")}</dt>
             <dd>
               {portfolioValuation.totalSecuritiesMarketValueUsd === undefined
-                ? `${usd.format(portfolioValuation.coveredSecuritiesMarketValueUsd)} covered`
+                ? t("valuation.covered", { amount: usd.format(portfolioValuation.coveredSecuritiesMarketValueUsd) })
                 : usd.format(
                     portfolioValuation.totalSecuritiesMarketValueUsd,
                   )}
             </dd>
             <small>
-              {holdingsValuation.coveredPositionCount} / {" "}
-              {holdingsValuation.totalPositionCount} positions covered
+              {t("valuation.positionsCovered", {
+                covered: holdingsValuation.coveredPositionCount,
+                total: holdingsValuation.totalPositionCount,
+              })}
             </small>
           </div>
           <div>
-            <dt>Securities value in CNY</dt>
+            <dt>{t("valuation.securitiesCny")}</dt>
             <dd>
               {portfolioValuation.totalSecuritiesMarketValueCny !== undefined
                 ? cny.format(portfolioValuation.totalSecuritiesMarketValueCny)
                 : portfolioValuation.coveredSecuritiesMarketValueCny !==
                     undefined
-                  ? `${cny.format(portfolioValuation.coveredSecuritiesMarketValueCny)} covered`
-                  : "Unavailable"}
+                  ? t("valuation.covered", { amount: cny.format(portfolioValuation.coveredSecuritiesMarketValueCny) })
+                  : t("common.unavailable")}
             </dd>
             <small>
               {valuationFxRates.USD_CNY
-                ? `USD/CNY ${fxRateNumber.format(valuationFxRates.USD_CNY.rate.rate)}`
-                : "USD/CNY rate unavailable"}
+                ? t("valuation.usdCnyRate", { rate: fxRateNumber.format(valuationFxRates.USD_CNY.rate.rate) })
+                : t("valuation.usdCnyUnavailable")}
             </small>
           </div>
           <OptionsValueTile valuation={optionsValuation} portfolioValuation={portfolioValuation} />
           <div>
-            <dt>Security close date</dt>
+            <dt>{t("valuation.closeDate")}</dt>
             <dd>{securityQuoteDateRange}</dd>
-            <small>Range across covered positions</small>
+            <small>{t("valuation.closeDateHint")}</small>
           </div>
           <div>
-            <dt>USD/CNY observation date</dt>
+            <dt>{t("valuation.fxDate")}</dt>
             <dd>
               {valuationFxRates.USD_CNY?.rate.marketTimestamp.slice(0, 10) ??
-                "Unavailable"}
+                t("common.unavailable")}
             </dd>
             <small>
               {valuationFxRates.USD_CNY
-                ? describeFxStatus(valuationFxRates.USD_CNY)
-                : "Valuation input missing"}
+                ? tRef(describeFxStatus(valuationFxRates.USD_CNY))
+                : t("valuation.inputMissing")}
             </small>
           </div>
         </dl>
 
         {portfolioValuation.unavailableReasons.length > 0 && (
           <p className="portfolio-valuation-warning" role="status">
-            Complete total unavailable because {" "}
-            {portfolioValuation.unavailableReasons
-              .map((reason) =>
-                reason === "OPTION_MARK_MISSING"
-                  ? t("options.valuation.reasonMarkMissing")
-                  : portfolioValuationReasonLabels[reason],
-              )
-              .join("; ")}.
+            {t("valuation.incomplete", {
+              reasons: portfolioValuation.unavailableReasons
+                .map((reason) => t(portfolioValuationReasonKey(reason)))
+                .join(t("common.reasonSeparator")),
+            })}
           </p>
         )}
         {(staleSecurityQuoteCount > 0 ||
           staleCashValuationCurrencies.length > 0) && (
           <p className="portfolio-valuation-warning" role="status">
-            This estimate includes stale cached market data: {" "}
-            {staleSecurityQuoteCount > 0
-              ? `${staleSecurityQuoteCount} security quote(s)`
-              : ""}
-            {staleSecurityQuoteCount > 0 &&
-            staleCashValuationCurrencies.length > 0
-              ? " and "
-              : ""}
-            {staleCashValuationCurrencies.length > 0
-              ? `${staleCashValuationCurrencies.join(" and ")} FX`
-              : ""}
-            .
+            {t("valuation.stale", {
+              items: joinWithAnd([
+                ...(staleSecurityQuoteCount > 0
+                  ? [t("valuation.staleQuotes", { count: staleSecurityQuoteCount })]
+                  : []),
+                ...(staleCashValuationCurrencies.length > 0
+                  ? [t("valuation.staleFx", { currencies: joinWithAnd(staleCashValuationCurrencies) })]
+                  : []),
+              ]),
+            })}
           </p>
         )}
       </section>
@@ -3657,65 +3533,60 @@ export default function App() {
         aria-labelledby="cash-valuation"
       >
         <div>
-          <h2 id="cash-valuation">Cash value in CNY</h2>
-          <p>
-            Read-only reference valuation of cash balances. This is not profit
-            and does not change ledger cash or actual FX transactions.
-          </p>
+          <h2 id="cash-valuation">{t("cashValuation.heading")}</h2>
+          <p>{t("cashValuation.intro")}</p>
         </div>
 
         <dl className="cash-valuation-grid">
           <div>
-            <dt>CNY cash</dt>
+            <dt>{t("common.cnyCash")}</dt>
             <dd>{cny.format(cashValuation.cnyCashValueCny)}</dd>
-            <small>Already denominated in CNY</small>
+            <small>{t("cashValuation.cnyHint")}</small>
           </div>
           <div>
-            <dt>USD cash in CNY</dt>
+            <dt>{t("cashValuation.usdInCny")}</dt>
             <dd>
               {cashValuation.usdCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(cashValuation.usdCashValueCny)}
             </dd>
             <small>
               {cashValuation.usdCashValueCny === undefined
-                ? "USD/CNY rate unavailable"
-                : `${usd.format(balances.usdCash)} at the displayed USD/CNY rate`}
+                ? t("valuation.usdCnyUnavailable")
+                : t("cashValuation.usdAtRate", { amount: usd.format(balances.usdCash) })}
             </small>
           </div>
           <div>
-            <dt>HKD cash in CNY</dt>
+            <dt>{t("cashValuation.hkdInCny")}</dt>
             <dd>
               {cashValuation.hkdCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(cashValuation.hkdCashValueCny)}
             </dd>
             <small>
               {cashValuation.hkdCashValueCny === undefined
-                ? "HKD/CNY rate unavailable"
-                : `${hkd.format(balances.hkdCash)} at the displayed HKD/CNY rate`}
+                ? t("cashValuation.hkdUnavailable")
+                : t("cashValuation.hkdAtRate", { amount: hkd.format(balances.hkdCash) })}
             </small>
           </div>
           <div className="cash-valuation-total">
-            <dt>Total cash value</dt>
+            <dt>{t("valuation.totalCash")}</dt>
             <dd>
               {cashValuation.totalCashValueCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(cashValuation.totalCashValueCny)}
             </dd>
             <small>
               {cashValuation.unavailableCurrencies.length > 0
-                ? `Missing valuation rate for non-zero ${cashValuation.unavailableCurrencies.join(" and ")} cash`
-                : "CNY reference value of cash only"}
+                ? t("cashValuation.missingRate", { currencies: joinWithAnd(cashValuation.unavailableCurrencies) })
+                : t("cashValuation.cashOnly")}
             </small>
           </div>
         </dl>
 
         {staleCashValuationCurrencies.length > 0 && (
           <p className="cash-valuation-warning" role="status">
-            Uses stale cached {staleCashValuationCurrencies.join(" and ")} FX
-            rate data. Refresh the valuation rates when the provider is
-            available.
+            {t("cashValuation.stale", { currencies: joinWithAnd(staleCashValuationCurrencies) })}
           </p>
         )}
       </section>
@@ -3727,28 +3598,25 @@ export default function App() {
       >
         <div className="valuation-fx-heading">
           <div>
-            <h2 id="valuation-fx">Valuation FX rates</h2>
-            <p>
-              Reference rates for portfolio valuation only. They never replace
-              actual broker or bank conversion rates in the ledger.
-            </p>
+            <h2 id="valuation-fx">{t("fx.heading")}</h2>
+            <p>{t("fx.intro")}</p>
           </div>
           <button
             type="button"
             onClick={() => void refreshValuationFxRates(true)}
             disabled={isValuationFxLoading}
           >
-            {isValuationFxLoading ? "Refreshing…" : "Refresh valuation rates"}
+            {t(isValuationFxLoading ? "fx.refreshing" : "fx.refresh")}
           </button>
         </div>
 
         {isValuationFxLoading &&
           Object.keys(valuationFxRates).length === 0 && (
-            <p role="status">Loading valuation rates…</p>
+            <p role="status">{t("fx.loading")}</p>
           )}
-        {valuationFxError && (
+        {valuationFxErrors.length > 0 && (
           <p className="valuation-fx-error" role="alert">
-            {valuationFxError}
+            {valuationFxErrors.map(tRef).join(" ")}
           </p>
         )}
 
@@ -3772,34 +3640,34 @@ export default function App() {
                     </p>
                     <dl>
                       <div>
-                        <dt>Status</dt>
-                        <dd>{describeFxStatus(resolution)}</dd>
+                        <dt>{t("common.status")}</dt>
+                        <dd>{tRef(describeFxStatus(resolution))}</dd>
                       </div>
                       <div>
-                        <dt>Observation date</dt>
+                        <dt>{t("fx.observationDate")}</dt>
                         <dd>{resolution.rate.marketTimestamp.slice(0, 10)}</dd>
                       </div>
                       <div>
-                        <dt>Fetched</dt>
-                        <dd>{displayDateTime(resolution.rate.fetchedAt)}</dd>
+                        <dt>{t("fx.fetched")}</dt>
+                        <dd>{fmt.dateTime(resolution.rate.fetchedAt)}</dd>
                       </div>
                       <div>
-                        <dt>Data service</dt>
-                        <dd>{resolution.rate.provider}</dd>
+                        <dt>{t("fx.dataService")}</dt>
+                        <dd>{tRef(providerNameRef(resolution.rate.provider))}</dd>
                       </div>
                     </dl>
                     <details>
-                      <summary>Contributing sources</summary>
+                      <summary>{t("fx.sources")}</summary>
                       <p>{resolution.rate.sourceInstitution}</p>
                     </details>
                     {resolution.refreshError && (
                       <p className="valuation-fx-warning" role="status">
-                        Refresh issue: {resolution.refreshError.message}
+                        {t("fx.refreshIssue", { message: providerErrorRef(resolution.refreshError) })}
                       </p>
                     )}
                   </>
                 ) : (
-                  <p>Rate unavailable.</p>
+                  <p>{t("fx.rateUnavailable")}</p>
                 )}
               </article>
             );
@@ -3810,86 +3678,77 @@ export default function App() {
       <section id="performance" className="page-section performance-panel">
         <div className="page-section-heading">
           <p className="section-eyebrow">{t("nav.performance")}</p>
-          <h2>CNY portfolio performance</h2>
-          <p>
-            Current wealth, outside funding, total profit or loss, and the
-            annualized return experienced by the investor.
-          </p>
+          <h2>{t("performance.heading")}</h2>
+          <p>{t("performance.intro")}</p>
         </div>
 
         <dl className="performance-summary-grid">
           <div>
-            <dt>Current NAV</dt>
+            <dt>{t("performance.nav")}</dt>
             <dd>
               {currentCnyPerformance.navCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(currentCnyPerformance.navCny)}
             </dd>
-            <small>Cash plus completely covered holdings</small>
+            <small>{t("performance.navHint")}</small>
           </div>
           <div>
-            <dt>Net contributions</dt>
+            <dt>{t("performance.netContributions")}</dt>
             <dd>
               {currentCnyPerformance.cumulativeNetContributionsCny === undefined
                 ? isInKindContributionValueLoading
-                  ? "Loading…"
-                  : "Unavailable"
+                  ? t("common.loading")
+                  : t("common.unavailable")
                 : cny.format(
                     currentCnyPerformance.cumulativeNetContributionsCny,
                   )}
             </dd>
             <small>
-              Cash {cny.format(
-                currentCnyPerformance.cumulativeExternalCashContributionsCny,
-              )}
-              {" + in-kind "}
-              {currentCnyPerformance.cumulativeExternalInKindContributionsCny ===
-              undefined
-                ? "pending"
-                : cny.format(
-                    currentCnyPerformance.cumulativeExternalInKindContributionsCny,
-                  )}
-              {" − withdrawals "}
-              {cny.format(
-                currentCnyPerformance.cumulativeExternalWithdrawalsCny,
-              )}
+              {t("performance.contributionsBreakdown", {
+                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
+                inKind:
+                  currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
+                    ? t("performance.pending")
+                    : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
+                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
+              })}
             </small>
           </div>
           <div>
-            <dt>Total P&amp;L</dt>
+            <dt>{t("performance.totalPnl")}</dt>
             <dd>
               {currentCnyPerformance.totalPnlCny === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : cny.format(currentCnyPerformance.totalPnlCny)}
             </dd>
-            <small>Current NAV minus net contributions</small>
+            <small>{t("performance.totalPnlHint")}</small>
           </div>
           <div>
-            <dt>CNY XIRR</dt>
+            <dt>{t("performance.xirr")}</dt>
             <dd>
               {currentCnyPerformance.xirrAnnualRate === undefined
-                ? "Unavailable"
+                ? t("common.unavailable")
                 : percentage.format(currentCnyPerformance.xirrAnnualRate)}
             </dd>
             <small>
-              Annualized · ACTUAL/365 · as of {currentCnyPerformance.asOfDate}
+              {t("performance.xirrHint", { date: currentCnyPerformance.asOfDate })}
             </small>
           </div>
         </dl>
 
         {currentCnyPerformance.unavailableReasons.length > 0 && (
           <div className="performance-unavailable" role="status">
-            <strong>Some performance metrics are unavailable</strong>
+            <strong>{t("performance.someUnavailable")}</strong>
             <ul>
               {currentCnyPerformance.unavailableReasons.map((reason) => (
                 <li key={reason}>
                   {reason === "IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE" &&
                   isInKindContributionValueLoading
-                    ? "Loading the historical USD/CNY rate for an in-kind contribution."
+                    ? t("performance.inKindLoading")
                     : reason === "IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE" &&
                         hasInKindContributionValueError
-                      ? "A historical USD/CNY rate could not be loaded for an in-kind contribution."
-                      : performanceUnavailableReasonLabels[reason]}
+                      ? t("performance.inKindError")
+                      : t(performanceUnavailableReasonKey(reason))}
                 </li>
               ))}
             </ul>
@@ -3897,27 +3756,24 @@ export default function App() {
         )}
 
         <div className="performance-usd-twr">
-          <h3>Historical portfolio performance</h3>
-          <p>
-            CNY portfolio value and cumulative USD investment return at
-            completed weekly closes and every deposit or withdrawal date,
-            calculated automatically after ledger changes. USD TWR removes
-            deposits, withdrawals, and in-kind contributions; its first close
-            starts at 100.
-          </p>
+          <h3>{t("history.heading")}</h3>
+          <p>{t("history.intro")}</p>
           <div className="performance-history-actions">
             <button
               type="button"
               onClick={recalculateHistory}
               disabled={!isPersonalLedger || ledger.length === 0}
             >
-              Recalculate
+              {t("history.recalculate")}
             </button>
             {historyView.busy && (
               <span className="performance-history-progress" role="status">
                 {historyView.progress
-                  ? `Valuing ${historyView.progress.completed} / ${historyView.progress.total} closes…`
-                  : "Calculating history…"}
+                  ? t("history.valuing", {
+                      completed: historyView.progress.completed,
+                      total: historyView.progress.total,
+                    })
+                  : t("history.calculating")}
                 {historyView.progress && (
                   <progress
                     max={historyView.progress.total}
@@ -3928,13 +3784,14 @@ export default function App() {
             )}
             {historyView.shown?.stale && (
               <span className="performance-stale-badge">
-                Stale · last calculated {historyView.shown.savedAt?.slice(0, 10)}
-                {historyView.busy ? ", updating" : ""}
+                {t(historyView.busy ? "history.staleUpdating" : "history.stale", {
+                  date: historyView.shown.savedAt?.slice(0, 10) ?? "—",
+                })}
               </span>
             )}
           </div>
           {!isPersonalLedger && (
-            <p>Start or import a personal ledger to calculate historical return.</p>
+            <p>{t("history.needsLedger")}</p>
           )}
           {historyView.shown && (() => {
             const { result } = historyView.shown;
@@ -3944,23 +3801,29 @@ export default function App() {
                 {coverage.issueGroups.length > 0 && (
                   <div className="performance-partial" role="note">
                     <strong>
-                      Partial history: {coverage.plottedDateCount} of {coverage.requestedDateCount} closes
-                      could be valued ({result.startDate} to {result.endDate}).
+                      {t("history.partial", {
+                        plotted: coverage.plottedDateCount,
+                        requested: coverage.requestedDateCount,
+                        start: result.startDate,
+                        end: result.endDate,
+                      })}
                     </strong>
                     <HistoryIssueList groups={coverage.issueGroups} />
                   </div>
                 )}
-                <h4>CNY portfolio value history</h4>
+                <h4>{t("history.navHeading")}</h4>
                 <CnyNavChart
                   points={result.cnyPoints}
                   showContributions={coverage.startsAtFirstDate}
                 />
-                <h4>USD time-weighted return</h4>
+                <h4>{t("history.twrHeading")}</h4>
                 <p className="performance-usd-twr-result">
-                  <strong>{percentage.format(result.cumulativeReturn)}</strong>
-                  {" cumulative · "}
-                  {result.startDate} to {result.endDate}
-                  {` · ${result.snapshotCount} closes`}
+                  {tNodes("history.twrSummary", {
+                    return: <strong>{percentage.format(result.cumulativeReturn)}</strong>,
+                    start: result.startDate,
+                    end: result.endDate,
+                    count: result.snapshotCount,
+                  })}
                 </p>
                 <UsdTwrChart
                   points={result.points}
@@ -3970,11 +3833,8 @@ export default function App() {
                       : [],
                   )}
                 />
-                <h4>IVV and QQQ comparison</h4>
-                <p>
-                  Same period, USD return from dividend- and split-adjusted daily
-                  closes. Both endpoints use the same data source.
-                </p>
+                <h4>{t("history.benchmarksHeading")}</h4>
+                <p>{t("history.benchmarksIntro")}</p>
                 <dl className="performance-benchmarks">
                   {result.benchmarks.map((benchmark) => (
                     <div key={benchmark.symbol}>
@@ -3983,12 +3843,19 @@ export default function App() {
                         <dd>
                           <strong>{percentage.format(benchmark.adjustedReturn)}</strong>
                           <span>
-                            Closes: {benchmark.startCloseDate} to {benchmark.endCloseDate}
+                            {t("history.benchmarkCloses", {
+                              start: benchmark.startCloseDate,
+                              end: benchmark.endCloseDate,
+                            })}
                           </span>
-                          <span>{benchmark.source}</span>
+                          <span>{benchmark.sourceRef ? tRef(benchmark.sourceRef) : benchmark.source}</span>
                         </dd>
                       ) : (
-                        <dd>Unavailable: {benchmark.reason}</dd>
+                        <dd>{t("history.benchmarkUnavailable", {
+                          reason: benchmark.reasonRefs?.length
+                            ? benchmark.reasonRefs.map(tRef).join(" ")
+                            : benchmark.reason,
+                        })}</dd>
                       )}
                     </div>
                   ))}
@@ -3998,13 +3865,13 @@ export default function App() {
           })()}
           {historyView.unavailable && (
             <div className="performance-unavailable" role="status">
-              <strong>USD TWR unavailable</strong>
+              <strong>{t("history.twrUnavailable")}</strong>
               {historyView.unavailable.issueGroups.length > 0 ? (
                 <HistoryIssueList groups={historyView.unavailable.issueGroups} />
               ) : (
                 <ul>
                   {historyView.unavailable.reasons.slice(0, 3).map((reason, index) => (
-                    <li key={`${index}:${reason}`}>{reason}</li>
+                    <li key={`${index}:${reason.key}`}>{tRef(reason)}</li>
                   ))}
                 </ul>
               )}
@@ -4013,47 +3880,42 @@ export default function App() {
         </div>
 
         <div className="performance-ledger-results">
-          <h3>Supporting USD ledger results</h3>
+          <h3>{t("performance.supporting")}</h3>
           <dl>
             <div>
-              <dt>Realized P&amp;L</dt>
+              <dt>{t("common.realizedPnl")}</dt>
               <dd>{usd.format(balances.realizedPnlUsd)}</dd>
             </div>
             <div>
-              <dt>Accumulated fees and USD expenses</dt>
+              <dt>{t("performance.feesAndExpenses")}</dt>
               <dd>{usd.format(balances.totalFeesUsd)}</dd>
             </div>
           </dl>
         </div>
       </section>
 
-      <h2>USD cash transaction history</h2>
+      <h2>{t("cashHistory.heading")}</h2>
       {usdCashHistory.length === 0 ? (
-        <p>No USD cash movements recorded yet.</p>
+        <p>{t("cashHistory.empty")}</p>
       ) : (
         <UsdCashHistoryTable transactions={usdCashHistory} formatUsd={(value) => usd.format(value)} />
       )}
 
       {isPersonalLedger && (
         <section className="security-profile-panel" id="security-profiles">
-          <h2>Security profiles</h2>
+          <h2>{t("profiles.heading")}</h2>
           <p>
-            Map every security held now or in the past to its market-data
-            identifier. Historical mappings support past portfolio valuation.
-            This does not change transactions, cash, cost, or holdings. Quote
-            currency is currently fixed to USD.
+            {t("profiles.intro")}
           </p>
 
           {securityProfileRegistry.status === "INVALID" && (
             <p className="security-profile-warning">
-              The saved security profiles could not be read: {" "}
-              {securityProfileRegistry.error} Saving a valid profile will
-              replace the invalid registry.
+              {t("profiles.invalid", { error: securityProfileRegistry.errorRef })}
             </p>
           )}
 
           {historicalPositionSymbols.length === 0 ? (
-            <p>Add a security purchase before creating a profile.</p>
+            <p>{t("profiles.needsPurchase")}</p>
           ) : (
             <>
               <ul className="security-profile-list">
@@ -4068,12 +3930,16 @@ export default function App() {
                       data-testid={`security-profile-status-${symbol}`}
                     >
                       <strong>
-                        {symbol}{openPositionSymbols.has(symbol) ? "" : " · closed"}
+                        {openPositionSymbols.has(symbol) ? symbol : t("profiles.closed", { symbol })}
                       </strong>
                       <span>
                         {profile
-                          ? `${profile.security.symbol} · ${profile.security.exchange} · ${profile.security.assetType} · USD`
-                          : "Not mapped"}
+                          ? t("profiles.mapped", {
+                              symbol: profile.security.symbol,
+                              exchange: profile.security.exchange,
+                              assetType: t(`assetType.${profile.security.assetType}`),
+                            })
+                          : t("profiles.notMapped")}
                       </span>
                     </li>
                   );
@@ -4085,7 +3951,7 @@ export default function App() {
                 onSubmit={saveSecurityProfile}
               >
                 <label htmlFor="profile-position-symbol">
-                  Historical position
+                  {t("profiles.position")}
                   <select
                     id="profile-position-symbol"
                     value={profilePositionSymbol}
@@ -4094,41 +3960,41 @@ export default function App() {
                     }
                     required
                   >
-                    <option value="">Select a position</option>
+                    <option value="">{t("profiles.selectPosition")}</option>
                     {historicalPositionSymbols.map((symbol) => (
                       <option key={symbol} value={symbol}>
-                        {symbol}{openPositionSymbols.has(symbol) ? "" : " (closed)"}
+                        {openPositionSymbols.has(symbol) ? symbol : t("profiles.closedOption", { symbol })}
                       </option>
                     ))}
                   </select>
                 </label>
 
                 <label htmlFor="profile-provider-symbol">
-                  Market-data symbol
+                  {t("profiles.providerSymbol")}
                   <input
                     id="profile-provider-symbol"
                     value={profileProviderSymbol}
                     onChange={(event) =>
                       setProfileProviderSymbol(event.target.value)
                     }
-                    placeholder="e.g. VOO"
+                    placeholder={t("form.example", { value: "VOO" })}
                     required
                   />
                 </label>
 
                 <label htmlFor="profile-exchange">
-                  Exchange
+                  {t("profiles.exchange")}
                   <input
                     id="profile-exchange"
                     value={profileExchange}
                     onChange={(event) => setProfileExchange(event.target.value)}
-                    placeholder="e.g. NYSE ARCA"
+                    placeholder={t("form.example", { value: "NYSE ARCA" })}
                     required
                   />
                 </label>
 
                 <label htmlFor="profile-asset-type">
-                  Asset type
+                  {t("profiles.assetType")}
                   <select
                     id="profile-asset-type"
                     value={profileAssetType}
@@ -4138,17 +4004,17 @@ export default function App() {
                       )
                     }
                   >
-                    <option value="STOCK">Stock</option>
-                    <option value="ETF">ETF</option>
+                    <option value="STOCK">{t("assetType.STOCK")}</option>
+                    <option value="ETF">{t("assetType.ETF")}</option>
                   </select>
                 </label>
 
                 <label htmlFor="profile-currency">
-                  Quote currency
+                  {t("profiles.quoteCurrency")}
                   <input id="profile-currency" value="USD" readOnly />
                 </label>
 
-                <button type="submit">Save security profile</button>
+                <button type="submit">{t("profiles.save")}</button>
               </form>
             </>
           )}
@@ -4158,10 +4024,9 @@ export default function App() {
       <section className="holdings-valuation-panel">
         <div className="holdings-valuation-heading">
           <div>
-            <h2>Open positions</h2>
+            <h2>{t("positions.heading")}</h2>
             <p>
-              Read-only valuation from mapped security profiles and locally
-              cached quotes. Missing holdings are never valued at zero.
+              {t("positions.intro")}
             </p>
           </div>
           <button
@@ -4171,43 +4036,43 @@ export default function App() {
               (state) => state.status === "LOADING",
             )}
           >
-            Refresh closing prices
+            {t("positions.refresh")}
           </button>
         </div>
 
         <div className="security-quote-source-card">
-          <h3>Automatic closing-price source</h3>
+          <h3>{t("positions.sourceHeading")}</h3>
           <p>
-            Atlas loads completed US daily closes from {yahooBridgeUrl ? "Yahoo Finance, with Eastmoney as a fallback" : "Eastmoney"}.
-            Prices are stored in the local IndexedDB
-            cache. No API key or manual quote entry is required. Cached prices
-            remain available with an explicit stale status if refresh fails.
+            {t("positions.source", {
+              source: t(yahooBridgeUrl ? "positions.sourceYahoo" : "positions.sourceEastmoney"),
+            })}
           </p>
-          <p>Record stock splits through Add transaction before calculating history.
-            Share counts come from your ledger; price updates do not add split records.</p>
+          <p>{t("positions.splitsHint")}</p>
         </div>
 
         {balances.positions.length === 0 ? (
-          <p>No open positions.</p>
+          <p>{t("positions.none")}</p>
         ) : (
           <>
             <dl className="holdings-valuation-summary">
               <div>
-                <dt>Quote coverage</dt>
+                <dt>{t("positions.coverage")}</dt>
                 <dd>
-                  {holdingsValuation.coveredPositionCount} /{" "}
-                  {holdingsValuation.totalPositionCount} positions
+                  {t("positions.coverageValue", {
+                    covered: holdingsValuation.coveredPositionCount,
+                    total: holdingsValuation.totalPositionCount,
+                  })}
                 </dd>
               </div>
               <div>
-                <dt>Covered market value</dt>
+                <dt>{t("positions.coveredValue")}</dt>
                 <dd>{usd.format(holdingsValuation.coveredMarketValueUsd)}</dd>
               </div>
               <div>
-                <dt>Total securities value</dt>
+                <dt>{t("positions.totalValue")}</dt>
                 <dd>
                   {holdingsValuation.totalMarketValueUsd === undefined
-                    ? "Unavailable until all positions are covered"
+                    ? t("positions.totalUnavailable")
                     : usd.format(holdingsValuation.totalMarketValueUsd)}
                 </dd>
               </div>
@@ -4217,14 +4082,14 @@ export default function App() {
               <table>
                 <thead>
                   <tr>
-                    <th>Symbol</th>
-                    <th>Shares</th>
-                    <th>Average cost</th>
-                    <th>Last quote</th>
-                    <th>Market value</th>
-                    <th>Unrealized P&amp;L</th>
-                    <th>Status</th>
-                    <th>Market chart</th>
+                    <th>{t("common.symbol")}</th>
+                    <th>{t("common.shares")}</th>
+                    <th>{t("common.averageCost")}</th>
+                    <th>{t("positions.lastQuote")}</th>
+                    <th>{t("positions.marketValue")}</th>
+                    <th>{t("common.unrealizedPnl")}</th>
+                    <th>{t("common.status")}</th>
+                    <th>{t("positions.marketChart")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -4235,18 +4100,18 @@ export default function App() {
                       : undefined;
                     const statusText =
                       position.status === "MISSING_SECURITY_IDENTIFIER"
-                        ? "Security profile required"
+                        ? t("positions.profileRequired")
                         : quoteState?.status === "LOADING"
-                          ? "Loading quote…"
+                          ? t("positions.loadingQuote")
                           : quoteState?.status === "ERROR"
-                            ? quoteState.error
+                            ? tRef(quoteState.error)
                             : position.status === "VALUED" &&
                                 quoteState?.status === "RESOLVED"
-                              ? describeSecurityQuoteStatus(
+                              ? tRef(describeSecurityQuoteStatus(
                                   quoteState.resolution,
-                                ) +
-                                ` · ${quoteState.resolution.quote.provider}`
-                              : "Quote unavailable";
+                                )) +
+                                ` · ${tRef(providerNameRef(quoteState.resolution.quote.provider))}`
+                              : t("positions.quoteUnavailable");
 
                     return (
                       <tr
@@ -4278,9 +4143,9 @@ export default function App() {
                               href={tradingViewUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              aria-label={`View ${position.symbol} on TradingView`}
+                              aria-label={t("positions.viewSymbolOnTradingView", { symbol: position.symbol })}
                             >
-                              View on TradingView
+                              {t("positions.viewOnTradingView")}
                             </a>
                           ) : (
                             "—"
@@ -4307,14 +4172,14 @@ export default function App() {
 
       <section className="ledger-section" aria-labelledby="ledger-heading">
         <h2 id="ledger-heading">
-          {isPersonalLedger ? "Personal ledger" : "Anonymous test ledger"}
+          {t(isPersonalLedger ? "ledger.personalHeading" : "ledger.demoHeading")}
         </h2>
         {ledger.length === 0 ? (
-          <p>No transactions recorded yet.</p>
+          <p>{t("ledger.empty")}</p>
         ) : (
           <LedgerEventList
             events={ledger}
-            describe={(event) => describeEvent(event, locale)}
+            describe={(event) => tRef(describeEvent(event))}
             selectable={isPersonalLedger}
             selectedEventId={selectedLedgerEventId}
             onSelect={(eventId) => {
@@ -4331,9 +4196,9 @@ export default function App() {
           >
             <div className="transaction-detail-heading">
               <div>
-                <p className="section-eyebrow">Transaction detail</p>
+                <p className="section-eyebrow">{t("ledger.detail")}</p>
                 <h3 id="transaction-detail-heading">
-                  {describeEvent(selectedLedgerEvent, locale)}
+                  {tRef(describeEvent(selectedLedgerEvent))}
                 </h3>
               </div>
               <button
@@ -4343,24 +4208,24 @@ export default function App() {
                   setSelectedLedgerEventId(null);
                 }}
               >
-                Close
+                {t("common.close")}
               </button>
             </div>
             <dl>
               <div>
-                <dt>Date</dt>
+                <dt>{t("common.date")}</dt>
                 <dd>{selectedLedgerEvent.occurredAt}</dd>
               </div>
               <div>
-                <dt>Type</dt>
-                <dd>{selectedLedgerEvent.type}</dd>
+                <dt>{t("common.type")}</dt>
+                <dd>{t(`eventType.${selectedLedgerEvent.type}`)}</dd>
               </div>
               <div>
-                <dt>Account</dt>
+                <dt>{t("common.account")}</dt>
                 <dd>{selectedLedgerEvent.accountId}</dd>
               </div>
               <div>
-                <dt>Note</dt>
+                <dt>{t("common.note")}</dt>
                 <dd>{selectedLedgerEvent.note || "—"}</dd>
               </div>
             </dl>
@@ -4374,23 +4239,20 @@ export default function App() {
               />
             ) : (
               <>
-                <p>
-                  Editing or deletion recalculates the complete ledger and is
-                  rejected if a later transaction would become invalid.
-                </p>
+                <p>{t("ledger.editHint")}</p>
                 <div className="transaction-edit-actions">
                   <button
                     type="button"
                     onClick={() => setEditingEventId(selectedLedgerEvent.id)}
                   >
-                    Edit transaction
+                    {t("ledger.edit")}
                   </button>
                   <button
                     className="danger-button"
                     type="button"
                     onClick={deleteSelectedLedgerEvent}
                   >
-                    Delete transaction
+                    {t("ledger.delete")}
                   </button>
                 </div>
               </>

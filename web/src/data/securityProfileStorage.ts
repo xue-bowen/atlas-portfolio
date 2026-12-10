@@ -1,3 +1,7 @@
+import { failureRef } from "../i18n/errorMessage";
+import type { MessageRef } from "../i18n/translate";
+import { AppError } from "../domain/appError";
+
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
 import type { SecurityIdentifier } from "../domain/marketData";
 
@@ -20,6 +24,7 @@ export type SecurityProfileRegistryLoadResult =
       status: "INVALID";
       profiles: [];
       error: string;
+      errorRef: MessageRef;
     };
 
 type UnknownRecord = Record<string, unknown>;
@@ -30,13 +35,13 @@ function isRecord(value: unknown): value is UnknownRecord {
 
 function normalized(value: unknown, fieldName: string): string {
   if (typeof value !== "string") {
-    throw new Error(`${fieldName} must be a string.`);
+    throw new AppError("errors.profiles.notString", { field: fieldName });
   }
 
   const result = value.trim().toUpperCase();
 
   if (!result) {
-    throw new Error(`${fieldName} is required.`);
+    throw new AppError("errors.profiles.required", { field: fieldName });
   }
 
   return result;
@@ -44,15 +49,15 @@ function normalized(value: unknown, fieldName: string): string {
 
 function parseSecurityIdentifier(value: unknown): SecurityIdentifier {
   if (!isRecord(value)) {
-    throw new Error("Security identifier must be an object.");
+    throw new AppError("errors.profiles.securityNotObject");
   }
 
   if (value.currency !== "USD") {
-    throw new Error("Security profile quote currency must be USD.");
+    throw new AppError("errors.profiles.currency");
   }
 
   if (value.assetType !== "STOCK" && value.assetType !== "ETF") {
-    throw new Error("Security profile asset type must be STOCK or ETF.");
+    throw new AppError("errors.profiles.assetType");
   }
 
   return {
@@ -76,7 +81,7 @@ export function parseSecurityProfiles(
   value: unknown,
 ): PositionSecurityMapping[] {
   if (!Array.isArray(value)) {
-    throw new Error("Security profiles must be an array.");
+    throw new AppError("errors.profiles.notArray");
   }
 
   const positionSymbols = new Set<string>();
@@ -84,7 +89,7 @@ export function parseSecurityProfiles(
 
   return value.map((profile, index) => {
     if (!isRecord(profile)) {
-      throw new Error(`Security profile ${index + 1} must be an object.`);
+      throw new AppError("errors.profiles.itemNotObject", { index: index + 1 });
     }
 
     const positionSymbol = normalized(
@@ -95,15 +100,11 @@ export function parseSecurityProfiles(
     const identifierKey = securityKey(security);
 
     if (positionSymbols.has(positionSymbol)) {
-      throw new Error(
-        `Position ${positionSymbol} has more than one security profile.`,
-      );
+      throw new AppError("errors.profiles.duplicatePosition", { symbol: positionSymbol });
     }
 
     if (securityIdentifiers.has(identifierKey)) {
-      throw new Error(
-        `Security ${security.symbol} is mapped to more than one position symbol.`,
-      );
+      throw new AppError("errors.profiles.duplicateSecurity", { symbol: security.symbol });
     }
 
     positionSymbols.add(positionSymbol);
@@ -119,7 +120,7 @@ function parseStoredRegistry(value: unknown): PositionSecurityMapping[] {
     value.app !== STORAGE_APP_NAME ||
     value.schemaVersion !== STORAGE_SCHEMA_VERSION
   ) {
-    throw new Error("Unsupported security profile registry.");
+    throw new AppError("errors.profiles.unsupportedRegistry");
   }
 
   return parseSecurityProfiles(value.profiles);
@@ -145,6 +146,7 @@ export function loadSecurityProfileRegistry(): SecurityProfileRegistryLoadResult
         error instanceof Error
           ? error.message
           : "Invalid security profile registry.",
+      errorRef: failureRef(error, "errors.profiles.invalidRegistry"),
     };
   }
 }

@@ -1,3 +1,5 @@
+import { AppError } from "../domain/appError";
+
 import type { LedgerEvent } from "../domain/ledger";
 import { validateLedgerTimeline } from "../domain/validateLedgerTimeline";
 import { parsePortfolioBackup } from "./ledgerStorage";
@@ -17,15 +19,15 @@ interface LedgerRecord {
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Ledger request failed."));
+    request.onerror = () => reject(request.error ?? new AppError("errors.storage.ledgerRequestFailed"));
   });
 }
 
 function transactionComplete(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error ?? new Error("Ledger transaction aborted."));
-    transaction.onerror = () => reject(transaction.error ?? new Error("Ledger transaction failed."));
+    transaction.onabort = () => reject(transaction.error ?? new AppError("errors.storage.ledgerTransactionAborted"));
+    transaction.onerror = () => reject(transaction.error ?? new AppError("errors.storage.ledgerTransactionFailed"));
   });
 }
 
@@ -35,7 +37,7 @@ function validateRecord(value: unknown): LedgerEvent[] {
     !Object.hasOwn(value, "key") || !Object.hasOwn(value, "schemaVersion") ||
     !Object.hasOwn(value, "events")
   ) {
-    throw new Error("IndexedDB ledger record is invalid.");
+    throw new AppError("errors.storage.ledgerRecordInvalid");
   }
   const record = value as Record<string, unknown>;
   if (
@@ -43,7 +45,7 @@ function validateRecord(value: unknown): LedgerEvent[] {
     record.schemaVersion !== RECORD_SCHEMA_VERSION ||
     !Array.isArray(record.events)
   ) {
-    throw new Error("IndexedDB ledger schema is unsupported.");
+    throw new AppError("errors.storage.ledgerSchemaUnsupported");
   }
 
   return validateLedgerTimeline(
@@ -67,7 +69,7 @@ export class IndexedDbLedgerStore {
   private database(): Promise<IDBDatabase> {
     this.databasePromise ??= new Promise<IDBDatabase>((resolve, reject) => {
       if (!this.factory) {
-        reject(new Error("IndexedDB is unavailable in this browser."));
+        reject(new AppError("errors.storage.unavailable"));
         return;
       }
       const request = this.factory.open(this.databaseName, DATABASE_VERSION);
@@ -85,8 +87,8 @@ export class IndexedDbLedgerStore {
         };
         resolve(database);
       };
-      request.onerror = () => reject(request.error ?? new Error("Unable to open ledger storage."));
-      request.onblocked = () => reject(new Error("Ledger storage upgrade is blocked by another tab."));
+      request.onerror = () => reject(request.error ?? new AppError("errors.storage.ledgerOpenFailed"));
+      request.onblocked = () => reject(new AppError("errors.storage.ledgerBlocked"));
     }).catch((error: unknown) => {
       this.databasePromise = undefined;
       throw error;

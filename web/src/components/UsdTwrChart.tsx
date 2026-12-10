@@ -1,4 +1,5 @@
 import type { UsdTwrPoint } from "../domain/calculateUsdTwrSeries";
+import { useI18n } from "../i18n/useI18n";
 import {
   extremes,
   linearScale,
@@ -30,6 +31,7 @@ const benchmarkClass: Record<string, string> = {
 };
 
 export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
+  const { t } = useI18n();
   if (points.length < 2) return null;
 
   const firstDate = points[0].date;
@@ -57,7 +59,7 @@ export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`USD TWR growth index from ${firstDate} to ${lastDate}, starting at 100 and ending at ${lastPoint.growthIndex.toFixed(2)}`}
+        aria-label={t("chart.twr.aria", { start: firstDate, end: lastDate, value: lastPoint.growthIndex.toFixed(2) })}
       >
         {niceTicks(domain).map((tick) => (
           <g key={`y-${tick}`} className="performance-chart-grid">
@@ -91,12 +93,12 @@ export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
         ))}
         {range.max.date !== lastDate && (
           <text className="performance-chart-extreme" x={labelX(range.max.date)} y={y(range.max.growthIndex) - 8} textAnchor="middle">
-            {`max ${range.max.growthIndex.toFixed(1)}`}
+            {t("chart.max", { value: range.max.growthIndex.toFixed(1) })}
           </text>
         )}
         {range.min.date !== range.max.date && range.min.date !== lastDate && (
           <text className="performance-chart-extreme" x={labelX(range.min.date)} y={belowOrAbove(y(range.min.growthIndex))} textAnchor="middle">
-            {`min ${range.min.growthIndex.toFixed(1)}`}
+            {t("chart.min", { value: range.min.growthIndex.toFixed(1) })}
           </text>
         )}
         <text className="performance-chart-last" x={width - right + 6} y={y(lastPoint.growthIndex) + 4} textAnchor="start">
@@ -106,15 +108,14 @@ export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
         <text x={width - right} y={height - 6} textAnchor="end">{lastDate}</text>
       </svg>
       <figcaption>
-        <span className="performance-chart-legend"><span className="performance-chart-legend-nav" /> Portfolio (USD TWR)</span>
+        <span className="performance-chart-legend"><span className="performance-chart-legend-nav" /> {t("chart.twr.legendPortfolio")}</span>
         {lines.map((line) => (
           <span key={line.symbol} className="performance-chart-legend">
-            <span className={`performance-chart-legend-benchmark ${benchmarkClass[line.symbol] ?? ""}`} /> {line.symbol} (adjusted)
+            <span className={`performance-chart-legend-benchmark ${benchmarkClass[line.symbol] ?? ""}`} /> {t("chart.twr.legendBenchmark", { symbol: line.symbol })}
           </span>
         ))}
         <span className="performance-chart-note">
-          Growth index · 100 at the first close · dates spaced by calendar time.
-          Only completed, fully valued snapshot dates are shown.
+          {t("chart.twr.note")}
         </span>
       </figcaption>
     </figure>

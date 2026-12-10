@@ -29,6 +29,9 @@ IDs. Rows may arrive out of date order, but same-day rows retain file order.
 | `OPTION_EXPIRATION` | contract, `contracts` |
 | `OPTION_EXERCISE`, `OPTION_ASSIGNMENT` | contract, `contracts`, `feeUsd` |
 
+Column names and `type` values are English identifiers in every interface language; the
+Chinese UI does not change them.
+
 `note` is optional for every type. These are all supported column names:
 `id`, `occurredAt`, `accountId`, `type`, `amountCny`, `amountUsd`, `symbol`,
 `quantity`, `priceUsd`, `feeUsd`, `grossAmountUsd`, `withholdingTaxUsd`,

@@ -4,7 +4,7 @@
 
 Atlas Portfolio 是一个浏览器本地运行的多币种投资组合账本。它记录人民币入金、换汇、美元证券交易、股息和费用，并计算持仓成本、已实现损益、人民币组合价值、XIRR、美元 TWR，以及在具备调整后收盘价时与 IVV、QQQ 的回报比较。
 
-应用没有账户或云端账本；每个浏览器来源（协议、域名、端口）各自保存数据。公开站点位于 [GitHub Pages 上的 Atlas Portfolio](https://xue-bowen.github.io/atlas-portfolio/)。首次打开显示匿名演示账本，开始记录前请点击 **Start with an empty personal ledger**。
+应用没有账户或云端账本；每个浏览器来源（协议、域名、端口）各自保存数据。公开站点位于 [GitHub Pages 上的 Atlas Portfolio](https://xue-bowen.github.io/atlas-portfolio/)。首次打开显示匿名演示账本，开始记录前请点击 **从空白个人账本开始**（Start with an empty personal ledger）。
 
 源码仓库已公开：https://github.com/xue-bowen/atlas-portfolio 。
 
@@ -13,11 +13,15 @@ Atlas Portfolio 是一个浏览器本地运行的多币种投资组合账本。�
 - 人民币入金与出金、人民币兑美元与美元兑人民币换汇、美元证券买卖、现金股息与股息再投资、美元/港币/人民币税后利息、美元费用、支付返现直接到股，以及手工录入的拆股或并股。
 - 以移动平均美元成本计算持仓，以及已实现美元损益、人民币/美元/港币现金余额，并根据已保存的证券资料估值。
 - 收益摘要：人民币净资产、净投入、人民币累计损益、人民币年化 XIRR（ACTUAL/365），以及美元时间加权收益（TWR）。
-- **Historical portfolio performance** 中的增长折线图会在账本和证券资料就绪后自动计算，展示人民币组合价值与美元 TWR；在具备调整后收盘价时也会画出 IVV、QQQ 对比线。**Recalculate** 可重新计算。最近一次结果会留在浏览器中，刷新后图还在；账本若已改动，会显示 **Stale** 并在后台更新。部分日期无法估值时，会先画出可用的最长区间并标注 **Partial history**，问题按类型和证券合并提示，而不是按日期逐条列出。
-- **USD cash transaction history** 与 **Personal ledger** 默认最新的在最上面，每次显示 20 条，提供 **Show 20 more**、**Show all**、**Show fewer**，以及 **Month** 筛选。美元流水余额仍按时间顺序计算。
+- **历史组合收益**（Historical portfolio performance） 中的增长折线图会在账本和证券资料就绪后自动计算，展示人民币组合价值与美元 TWR；在具备调整后收盘价时也会画出 IVV、QQQ 对比线。**重新计算**（Recalculate） 可重新计算。最近一次结果会留在浏览器中，刷新后图还在；账本若已改动，会显示 **已过期**（Stale） 并在后台更新。部分日期无法估值时，会先画出可用的最长区间并标注 **部分历史**（Partial history），问题按类型和证券合并提示，而不是按日期逐条列出。
+- **美元现金流水**（USD cash transaction history） 与 **个人账本**（Personal ledger） 默认最新的在最上面，每次显示 20 条，提供 **再显示 20 条**（Show 20 more）、**显示全部**（Show all）、**收起**（Show fewer），以及 **月份**（Month） 筛选。美元流水余额仍按时间顺序计算。
 - 新增、编辑、删除或完整导入都会按日期重新排序，并在保存前校验整条时间线。同一天的事件保持原有顺序。
 - 美国股票和 ETF 期权（认购和认沽，买方和卖方）：买入/卖出开仓与平仓、到期作废、行权和被指派；未平仓期权表显示标记价、未实现盈亏、距到期天数，以及有备兑 / 现金担保 / 裸卖标签。详见[期权说明](docs/OPTIONS.md)（英文）。
 - 备份与合并工具见下文。
+
+## 界面语言
+
+界面支持简体中文和英文。首次打开时，浏览器语言为中文（含 zh-TW、zh-HK）会显示简体中文，其他情况显示英文。桌面端在左侧边栏底部、手机端在 **更多** 菜单和 **设置** 中可用 **中文 / English** 切换。选择只保存在当前浏览器中，不会改变账本、证券资料或 JSON 备份；已经保存的备注等数据保持录入时的原文。下文在首次提到界面按钮时附上英文名称。详见[界面语言说明](docs/I18N.md)。
 
 ## 公开站点
 
@@ -52,11 +56,11 @@ IVV 与 QQQ 比较使用**分红及拆股调整后收盘价**，优先使用本�
 
 ## 备份与恢复
 
-在 **Settings → Local backup** 中：
+在 **设置 → 本地备份**（Settings → Local backup） 中：
 
-- **Export JSON backup** 会下载本地交易记录和证券资料，不包含行情缓存或已保存的图表结果。
-- **Import JSON backup** 会完整替换当前账本与证券资料。
-- **Merge transactions** 可预览并合并 Atlas JSON 备份、原始事件数组或[通用 CSV](docs/CSV_IMPORT.md)。相同 ID 的同一事件会跳过，冲突或无效时间线会被拒绝。合并文件中的证券资料不会被合并。
+- **导出 JSON 备份**（Export JSON backup） 会下载本地交易记录和证券资料，不包含行情缓存或已保存的图表结果。
+- **导入 JSON 备份**（Import JSON backup） 会完整替换当前账本与证券资料。
+- **合并交易**（Merge transactions） 可预览并合并 Atlas JSON 备份、原始事件数组或[通用 CSV](docs/CSV_IMPORT.md)。相同 ID 的同一事件会跳过，冲突或无效时间线会被拒绝。合并文件中的证券资料不会被合并。
 
 大量补录前请先导出备份。仓库只能包含源码、匿名示例和文档；请勿提交真实交易、账户号码、券商报表、API 密钥或个人备份。
 

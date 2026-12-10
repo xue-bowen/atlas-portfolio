@@ -1,3 +1,5 @@
+import { AppError } from "./appError";
+
 import type { LedgerEvent } from "./ledger";
 import { validateLedgerTimeline } from "./validateLedgerTimeline";
 
@@ -8,7 +10,7 @@ export function removeLedgerEvent(
   const eventIndex = events.findIndex((event) => event.id === eventId);
 
   if (eventIndex === -1) {
-    throw new Error("Transaction not found.");
+    throw new AppError("errors.ledger.notFound");
   }
 
   const remainingEvents = events.filter((_, index) => index !== eventIndex);

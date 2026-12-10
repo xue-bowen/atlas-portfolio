@@ -72,7 +72,7 @@ export function LedgerEventList({
       <PagedListFooter
         shown={shown}
         total={filtered.length}
-        itemLabel="transactions"
+        summaryKey="ledger.showing"
         pageSize={pageSize}
         onChange={(action) => setRequested(nextRequestedCount(action, shown, filtered.length, pageSize))}
       />

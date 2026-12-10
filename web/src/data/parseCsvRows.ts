@@ -1,3 +1,5 @@
+import { AppError } from "../domain/appError";
+
 export function parseCsvRows(source: string): string[][] {
   const text = source.replace(/^\uFEFF/, "");
   const rows: string[][] = [];
@@ -41,16 +43,16 @@ export function parseCsvRows(source: string): string[][] {
     } else if (character === '"' && state === "START") {
       state = "QUOTED";
     } else if (state === "AFTER_QUOTE" && character !== " " && character !== "\t") {
-      throw new Error(`Invalid CSV quoting near row ${rows.length + 1}.`);
+      throw new AppError("errors.csv.quoting", { row: rows.length + 1 });
     } else if (character === '"') {
-      throw new Error(`Invalid CSV quoting near row ${rows.length + 1}.`);
+      throw new AppError("errors.csv.quoting", { row: rows.length + 1 });
     } else if (state !== "AFTER_QUOTE") {
       field += character;
       state = "PLAIN";
     }
   }
 
-  if (state === "QUOTED") throw new Error("CSV has an unclosed quoted field.");
+  if (state === "QUOTED") throw new AppError("errors.csv.unclosedQuote");
   if (row.length > 0 || field !== "" || state === "AFTER_QUOTE") finishRow();
   return rows;
 }

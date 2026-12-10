@@ -49,8 +49,7 @@ describe("USD cash history with options", () => {
       ["OPTION_TRADE", 0, 300.65],
       ["OPTION_ASSIGNMENT", 0, 5_001],
     ]);
-    expect(options[0].descriptionRef?.key).toBe("options.describe.trade");
-    expect(options[0].description).toBe("Sell to open 1 × XYZ 2026-12-18 50 Put @ $1.20");
+    expect(options[0].description.key).toBe("options.describe.trade");
     expect(history.at(-1)!.balanceUsd).toBeCloseTo(calculateBalances(events).usdCash, 6);
   });
 });

@@ -1,3 +1,4 @@
+import { translateRef } from "../i18n/translate";
 import { describe, expect, it, vi } from "vitest";
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "../domain/ledger";
@@ -89,14 +90,19 @@ describe("calculateHistoricalPerformance", () => {
     }));
     expect(none).toEqual({
       status: "UNAVAILABLE",
-      reasons: ["FX offline"],
+      reasons: [expect.anything()],
       issueGroups: [expect.objectContaining({ kind: "USD_CNY", dateCount: 5 })],
     });
+    if (none.status !== "UNAVAILABLE") throw new Error("expected UNAVAILABLE");
+    expect(none.reasons.map((reason) => translateRef("en", reason))).toEqual(["FX offline"]);
+    expect(translateRef("zh-Hans", none.reasons[0])).toBe("出现错误：FX offline");
   });
 
   it("needs a completed close after the first ledger date", async () => {
-    await expect(calculateHistoricalPerformance(ledger, [mapping], "2026-01-01", sources()))
-      .resolves.toMatchObject({ status: "UNAVAILABLE", reasons: [expect.stringMatching(/completed close/)] });
+    const result = await calculateHistoricalPerformance(ledger, [mapping], "2026-01-01", sources());
+    if (result.status !== "UNAVAILABLE") throw new Error("expected UNAVAILABLE");
+    expect(translateRef("en", result.reasons[0])).toMatch(/completed close/);
+    expect(translateRef("zh-Hans", result.reasons[0])).toMatch(/收盘日/);
   });
 
   it("stops when aborted", async () => {
