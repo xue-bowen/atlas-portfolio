@@ -1,3 +1,6 @@
+import { AppError } from "./appError";
+import { messageRef } from "../i18n/translate";
+
 import type { MessageKey } from "../i18n/messages";
 import type { LedgerEvent } from "./ledger";
 import { validateLedgerTimeline } from "./validateLedgerTimeline";
@@ -127,7 +130,7 @@ export function buildLedgerEdit(
     !Number.isFinite(Date.parse(date)) ||
     new Date(date).toISOString().slice(0, 10) !== date
   ) {
-    throw new Error("Enter a valid transaction date.");
+    throw new AppError("errors.edit.invalidDate");
   }
   const updated: Record<string, unknown> = {
     ...original,
@@ -143,12 +146,12 @@ export function buildLedgerEdit(
         !Number.isFinite(number) ||
         (field.allowZero ? number < 0 : number <= 0)
       ) {
-        throw new Error(`Enter a valid ${field.label.toLowerCase()}.`);
+        throw new AppError("errors.edit.invalidField", { field: messageRef(field.labelKey) }, `Enter a valid ${field.label.toLowerCase()}.`);
       }
       updated[field.key] = number;
     } else {
       if (!raw || (field.options && !field.options.includes(raw))) {
-        throw new Error(`Enter a valid ${field.label.toLowerCase()}.`);
+        throw new AppError("errors.edit.invalidField", { field: messageRef(field.labelKey) }, `Enter a valid ${field.label.toLowerCase()}.`);
       }
       updated[field.key] = field.key === "symbol" ? raw.toUpperCase() : raw;
     }
@@ -157,10 +160,10 @@ export function buildLedgerEdit(
     original.type === "DIVIDEND" &&
     Number(updated.withholdingTaxUsd) > Number(updated.grossAmountUsd)
   ) {
-    throw new Error("Withholding tax cannot exceed the gross dividend.");
+    throw new AppError("dividend.withholdingExceedsGross");
   }
   if (original.type === "STOCK_SPLIT" && !isValidStockSplitRatio(updated.newShares, updated.oldShares)) {
-    throw new Error("Split ratio requires different positive whole numbers of new and old shares.");
+    throw new AppError("errors.split.invalidRatio");
   }
   // Only fields defined for this event type are editable; identity and metadata survive.
   return updated as unknown as LedgerEvent;
@@ -172,14 +175,12 @@ export function replaceLedgerEvent(
 ): LedgerEvent[] {
   const matches = events.filter((event) => event.id === replacement.id);
   if (matches.length !== 1)
-    throw new Error("Select exactly one existing transaction to edit.");
+    throw new AppError("errors.edit.notFound");
   if (
     matches[0].type !== replacement.type ||
     matches[0].accountId !== replacement.accountId
   ) {
-    throw new Error(
-      "Transaction type and account cannot change during editing.",
-    );
+    throw new AppError("errors.edit.typeOrAccountChanged");
   }
   const validated = buildLedgerEdit(matches[0], ledgerEditValues(replacement));
   return validateLedgerTimeline(

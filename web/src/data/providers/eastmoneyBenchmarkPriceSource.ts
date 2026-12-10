@@ -24,6 +24,7 @@ function daysBefore(date: string, days: number): string {
 /** Benchmark-only forward-adjusted prices; never supplied as holdings quotes. */
 export class EastmoneyBenchmarkPriceSource implements BenchmarkAdjustedPriceSource {
   readonly label = "Eastmoney forward-adjusted daily closes";
+  readonly labelKey = "dataSource.benchmark.eastmoney" as const;
   private readonly series = new Map<string, Promise<BenchmarkAdjustedObservation[]>>();
   private readonly startDate: string;
   private readonly endDate: string;

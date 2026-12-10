@@ -1,3 +1,6 @@
+import { AppError } from "./appError";
+import { messageRef } from "../i18n/translate";
+
 import type { LedgerEvent } from "./ledger";
 import { sortLedgerEventsChronologically } from "./sortLedgerEvents";
 import { isValidStockSplitRatio } from "./stockSplit";
@@ -93,21 +96,21 @@ export function calculateBalances(
       }
 
       case "STOCK_SPLIT": {
-        if (!isCalendarDate(event.occurredAt)) throw new Error("Enter a valid split effective date.");
+        if (!isCalendarDate(event.occurredAt)) throw new AppError("errors.split.invalidDate");
         if (!isValidStockSplitRatio(event.newShares, event.oldShares)) {
-          throw new Error("Split ratio requires different positive whole numbers of new and old shares.");
+          throw new AppError("errors.split.invalidRatio");
         }
         const key = `${event.occurredAt}:${event.symbol}`;
-        if (tradedDates.has(key)) throw new Error("A split must precede trades for that symbol on its effective date.");
-        if (splitDates.has(key)) throw new Error("Only one split per symbol and effective date is supported.");
+        if (tradedDates.has(key)) throw new AppError("errors.split.afterTrades");
+        if (splitDates.has(key)) throw new AppError("errors.split.duplicate");
         splitDates.add(key);
         const position = positions.get(event.symbol);
         if (!position || position.quantity <= 0) {
-          throw new Error(`Cannot split ${event.symbol} on ${event.occurredAt}: no position held.`);
+          throw new AppError("errors.split.noPosition", { symbol: event.symbol, date: event.occurredAt });
         }
         const quantity = position.quantity * (event.newShares / event.oldShares);
         if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(position.costUsd / quantity)) {
-          throw new Error("Split ratio produces an unsupported share quantity or average cost.");
+          throw new AppError("errors.split.unsupportedResult");
         }
         position.quantity = quantity;
         break;
@@ -117,9 +120,7 @@ export function calculateBalances(
         const position = positions.get(event.symbol);
 
         if (!position || position.quantity < event.quantity) {
-          throw new Error(
-            `Cannot sell ${event.quantity} ${event.symbol}: insufficient position.`,
-          );
+          throw new AppError("errors.ledger.insufficientPosition", { quantity: event.quantity, symbol: event.symbol });
         }
 
         const averageCostUsd = position.costUsd / position.quantity;
@@ -173,7 +174,9 @@ export function calculateBalances(
       );
 
       if (insufficientCash) {
-        throw new Error(
+        throw new AppError(
+          "errors.ledger.insufficientCash",
+          { currency: insufficientCash[0], eventType: messageRef(`eventType.${event.type}`), date: event.occurredAt },
           `Insufficient cash in ${insufficientCash[0]} after ${event.type} on ${event.occurredAt}.`,
         );
       }
@@ -192,7 +195,9 @@ export function calculateBalances(
       ];
 
       if (!calculatedValues.every(Number.isFinite)) {
-        throw new Error(
+        throw new AppError(
+          "errors.ledger.amountsTooLarge",
+          { eventType: messageRef(`eventType.${event.type}`), date: event.occurredAt },
           `Transaction amounts are too large after ${event.type} on ${event.occurredAt}.`,
         );
       }

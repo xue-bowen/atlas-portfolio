@@ -8,7 +8,7 @@ interface HistoryIssueListProps {
 
 /** One line per kind+symbol instead of one line per date. */
 export function HistoryIssueList({ groups, limit = 5 }: HistoryIssueListProps) {
-  const { t } = useI18n();
+  const { t, tRef } = useI18n();
   return (
     <>
       <ul className="performance-issue-list">
@@ -22,7 +22,7 @@ export function HistoryIssueList({ groups, limit = 5 }: HistoryIssueListProps) {
             {group.dateCount === 1
               ? t("issues.onDate", { date: group.firstDate })
               : t("issues.dateRange", { count: group.dateCount, start: group.firstDate, end: group.lastDate })}
-            {group.kind !== "SECURITY_PROFILE" && <span className="performance-issue-detail">{group.message}</span>}
+            {group.kind !== "SECURITY_PROFILE" && <span className="performance-issue-detail">{group.detail ? tRef(group.detail) : group.message}</span>}
             {group.kind === "SECURITY_PROFILE" && (
               <>
                 {" · "}

@@ -1,3 +1,5 @@
+import { errorDetail } from "../i18n/errorMessage";
+import { messageRef, type MessageRef } from "../i18n/translate";
 import { calculateBalances } from "../domain/calculateBalances";
 import type {
   DailyPortfolioValuationInput,
@@ -26,6 +28,7 @@ export interface HistoricalValuationIssue {
   kind: "USD_CNY" | "HKD_CNY" | "SECURITY_PROFILE" | "SECURITY_QUOTE";
   symbol?: string;
   message: string;
+  detail?: MessageRef;
 }
 
 export type HistoricalValuationInputResult =
@@ -46,6 +49,10 @@ export interface HistoricalValuationLoadOptions {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Market data unavailable.";
+}
+
+function errorRef(error: unknown): MessageRef {
+  return error instanceof Error ? errorDetail(error) : messageRef("errors.history.marketDataUnavailable");
 }
 
 function validFxRate(
@@ -151,6 +158,7 @@ export async function loadHistoricalValuationInputs(
           kind: "SECURITY_PROFILE",
           symbol: position.symbol,
           message: `Security profile for ${position.symbol} is missing on ${date}.`,
+          detail: messageRef("errors.history.profileMissing", { symbol: position.symbol, date }),
         });
       }
     }
@@ -191,6 +199,10 @@ export async function loadHistoricalValuationInputs(
             result.status === "rejected"
               ? errorMessage(result.reason)
               : `${request.baseCurrency}/CNY rate is invalid on ${date}.`,
+          detail:
+            result.status === "rejected"
+              ? errorRef(result.reason)
+              : messageRef("errors.history.rateInvalid", { base: request.baseCurrency, date }),
         });
         return;
       }
@@ -216,6 +228,10 @@ export async function loadHistoricalValuationInputs(
             result.status === "rejected"
               ? errorMessage(result.reason)
               : `Closing price for ${mapping.positionSymbol} is invalid on ${date}.`,
+          detail:
+            result.status === "rejected"
+              ? errorRef(result.reason)
+              : messageRef("errors.history.closeInvalid", { symbol: mapping.positionSymbol, date }),
         });
         return;
       }

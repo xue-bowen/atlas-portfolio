@@ -1,3 +1,5 @@
+import { AppError } from "./appError";
+
 import type { LedgerEvent } from "./ledger";
 import { validateLedgerTimeline } from "./validateLedgerTimeline";
 
@@ -27,7 +29,7 @@ export function previewLedgerMerge(
     const previous = byId.get(event.id);
     if (previous) {
       if (eventContents(previous) !== eventContents(event)) {
-        throw new Error(`Event ID ${event.id} has different details in the current ledger and import.`);
+        throw new AppError("errors.ledger.mergeConflict", { id: event.id });
       }
       skippedCount += 1;
       continue;

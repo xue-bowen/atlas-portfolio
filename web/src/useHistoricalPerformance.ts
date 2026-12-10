@@ -1,3 +1,5 @@
+import { errorDetail } from "./i18n/errorMessage";
+import { messageRef, type MessageRef } from "./i18n/translate";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   calculateHistoricalPerformance,
@@ -32,7 +34,7 @@ export interface HistoricalPerformanceView {
     stale: boolean;
     savedAt?: string;
   };
-  unavailable?: { reasons: string[]; issueGroups: ValuationIssueGroup[] };
+  unavailable?: { reasons: MessageRef[]; issueGroups: ValuationIssueGroup[] };
 }
 
 interface Options {
@@ -153,7 +155,9 @@ export function useHistoricalPerformance({
 function failure(error: unknown): HistoricalPerformanceResult {
   return {
     status: "UNAVAILABLE",
-    reasons: [error instanceof Error ? error.message : "Historical return could not be calculated."],
+    reasons: [error instanceof Error
+      ? messageRef("errors.calculationFailed", { detail: errorDetail(error) })
+      : messageRef("errors.history.failed")],
     issueGroups: [],
   };
 }

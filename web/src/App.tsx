@@ -81,7 +81,7 @@ import { NavLinks } from "./components/navigation";
 import { describeEvent } from "./components/describeEvent";
 import type { MessageKey } from "./i18n/messages";
 import { messageRef, type MessageRef } from "./i18n/translate";
-import { failureRef } from "./i18n/errorMessage";
+import { failureRef, providerErrorRef, providerNameRef } from "./i18n/errorMessage";
 import { useI18n } from "./i18n/useI18n";
 
 const usd = new Intl.NumberFormat("en-US", {
@@ -245,14 +245,14 @@ const transactionEntryOptions: Array<{
 type PositionQuoteState =
   | { status: "LOADING" }
   | { status: "RESOLVED"; resolution: SecurityQuoteResolution }
-  | { status: "ERROR"; error: string };
+  | { status: "ERROR"; error: MessageRef };
 
 type PositionQuoteStates = Record<string, PositionQuoteState>;
 
 type InKindContributionValueState =
   | { status: "LOADING"; inputKey: string }
   | { status: "RESOLVED"; inputKey: string; valueCny: number }
-  | { status: "ERROR"; inputKey: string; error: string };
+  | { status: "ERROR"; inputKey: string; error: MessageRef };
 
 type InKindContributionValueStates = Record<
   string,
@@ -333,7 +333,7 @@ export default function App() {
   const [ledger, setLedger] = useState<LedgerEvent[]>([]);
   const [isPersonalLedger, setIsPersonalLedger] = useState(false);
   const [ledgerLoadState, setLedgerLoadState] = useState<
-    { status: "LOADING" } | { status: "READY" } | { status: "ERROR"; message: string }
+    { status: "LOADING" } | { status: "READY" } | { status: "ERROR"; message: MessageRef }
   >({ status: "LOADING" });
   const initialLedgerLoadPromise = useRef<Promise<LedgerLoadResult> | null>(null);
   const ledgerWriteInFlight = useRef(false);
@@ -406,7 +406,7 @@ export default function App() {
   const [valuationFxRates, setValuationFxRates] =
     useState<ValuationFxRates>({});
   const [isValuationFxLoading, setIsValuationFxLoading] = useState(false);
-  const [valuationFxError, setValuationFxError] = useState("");
+  const [valuationFxErrors, setValuationFxErrors] = useState<MessageRef[]>([]);
   const [inKindContributionValueStates, setInKindContributionValueStates] =
     useState<InKindContributionValueStates>({});
   const inKindContributionValueRequestId = useRef(0);
@@ -428,7 +428,7 @@ export default function App() {
         if (!active) return;
         setLedgerLoadState({
           status: "ERROR",
-          message: error instanceof Error ? error.message : "Local ledger could not be loaded.",
+          message: failureRef(error, "errors.ledgerLoad"),
         });
       },
     );
@@ -438,7 +438,7 @@ export default function App() {
   const refreshValuationFxRates = useCallback(
     async (forceRefresh: boolean) => {
       setIsValuationFxLoading(true);
-      setValuationFxError("");
+      setValuationFxErrors([]);
 
       const results = await Promise.all(
         valuationFxRequests.map(async (item) => {
@@ -452,10 +452,7 @@ export default function App() {
           } catch (error) {
             return {
               item,
-              error:
-                error instanceof Error
-                  ? error.message
-                  : "Unknown valuation FX error.",
+              error: failureRef(error, "errors.valuationFx"),
             };
           }
         }),
@@ -474,10 +471,11 @@ export default function App() {
       });
 
       const errors = results
-        .filter((result) => "error" in result)
-        .map((result) => `${result.item.label}: ${result.error}`);
+        .flatMap((result) => result.error
+          ? [messageRef("errors.labelled", { label: result.item.label, detail: result.error })]
+          : []);
 
-      setValuationFxError(errors.join(" "));
+      setValuationFxErrors(errors);
       setIsValuationFxLoading(false);
     },
     [],
@@ -537,10 +535,7 @@ export default function App() {
               state: {
                 status: "ERROR" as const,
                 inputKey: inKindContributionInputKey(event),
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Unknown historical USD/CNY error.",
+                error: failureRef(error, "errors.historicalFx"),
               },
             };
           }
@@ -1088,10 +1083,7 @@ export default function App() {
               positionSymbol: profile.positionSymbol,
               state: {
                 status: "ERROR" as const,
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Unknown security quote error.",
+                error: failureRef(error, "errors.securityQuote"),
               },
             };
           }
@@ -1809,7 +1801,7 @@ export default function App() {
         ) : (
           <section role="alert">
             <h2>{t("recovery.title")}</h2>
-            <p>{ledgerLoadState.message}</p>
+            <p>{tRef(ledgerLoadState.message)}</p>
             <p>{t("recovery.notReplaced")}</p>
             <label>
               {t("recovery.restoreBackup")}
@@ -3575,9 +3567,9 @@ export default function App() {
           Object.keys(valuationFxRates).length === 0 && (
             <p role="status">{t("fx.loading")}</p>
           )}
-        {valuationFxError && (
+        {valuationFxErrors.length > 0 && (
           <p className="valuation-fx-error" role="alert">
-            {valuationFxError}
+            {valuationFxErrors.map(tRef).join(" ")}
           </p>
         )}
 
@@ -3614,7 +3606,7 @@ export default function App() {
                       </div>
                       <div>
                         <dt>{t("fx.dataService")}</dt>
-                        <dd>{resolution.rate.provider}</dd>
+                        <dd>{tRef(providerNameRef(resolution.rate.provider))}</dd>
                       </div>
                     </dl>
                     <details>
@@ -3623,7 +3615,7 @@ export default function App() {
                     </details>
                     {resolution.refreshError && (
                       <p className="valuation-fx-warning" role="status">
-                        {t("fx.refreshIssue", { message: resolution.refreshError.message })}
+                        {t("fx.refreshIssue", { message: providerErrorRef(resolution.refreshError) })}
                       </p>
                     )}
                   </>
@@ -3809,10 +3801,14 @@ export default function App() {
                               end: benchmark.endCloseDate,
                             })}
                           </span>
-                          <span>{benchmark.source}</span>
+                          <span>{benchmark.sourceRef ? tRef(benchmark.sourceRef) : benchmark.source}</span>
                         </dd>
                       ) : (
-                        <dd>{t("history.benchmarkUnavailable", { reason: benchmark.reason })}</dd>
+                        <dd>{t("history.benchmarkUnavailable", {
+                          reason: benchmark.reasonRefs?.length
+                            ? benchmark.reasonRefs.map(tRef).join(" ")
+                            : benchmark.reason,
+                        })}</dd>
                       )}
                     </div>
                   ))}
@@ -3828,7 +3824,7 @@ export default function App() {
               ) : (
                 <ul>
                   {historyView.unavailable.reasons.slice(0, 3).map((reason, index) => (
-                    <li key={`${index}:${reason}`}>{reason}</li>
+                    <li key={`${index}:${reason.key}`}>{tRef(reason)}</li>
                   ))}
                 </ul>
               )}
@@ -3867,7 +3863,7 @@ export default function App() {
 
           {securityProfileRegistry.status === "INVALID" && (
             <p className="security-profile-warning">
-              {t("profiles.invalid", { error: securityProfileRegistry.error })}
+              {t("profiles.invalid", { error: securityProfileRegistry.errorRef })}
             </p>
           )}
 
@@ -4061,13 +4057,13 @@ export default function App() {
                         : quoteState?.status === "LOADING"
                           ? t("positions.loadingQuote")
                           : quoteState?.status === "ERROR"
-                            ? quoteState.error
+                            ? tRef(quoteState.error)
                             : position.status === "VALUED" &&
                                 quoteState?.status === "RESOLVED"
                               ? tRef(describeSecurityQuoteStatus(
                                   quoteState.resolution,
                                 )) +
-                                ` · ${quoteState.resolution.quote.provider}`
+                                ` · ${tRef(providerNameRef(quoteState.resolution.quote.provider))}`
                               : t("positions.quoteUnavailable");
 
                     return (

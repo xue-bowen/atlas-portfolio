@@ -43,6 +43,7 @@ function usDate(seconds: number): string {
 export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
   readonly id = "yahoo-finance-daily";
   readonly label = "Yahoo Finance adjusted daily closes";
+  readonly labelKey = "dataSource.benchmark.yahoo" as const;
   private readonly series = new Map<string, Promise<DailySeries>>();
   private readonly endpoint: string;
   private readonly fetchFunction: FetchFunction;
