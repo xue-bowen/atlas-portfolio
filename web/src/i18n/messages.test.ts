@@ -38,7 +38,13 @@ describe("message dictionaries", () => {
   });
 
   it("only reuse English text in zh-Hans where it is deliberately the same (brand, bilingual labels)", () => {
-    const allowed = new Set(["app.name", "language.heading"]);
+    const allowed = new Set([
+      "app.name",
+      "language.heading",
+      // Placeholders only; the call/put word inside is translated.
+      "options.contractLabel",
+      "options.contractLabelMultiplier",
+    ]);
     const zh = new Map(zhEntries);
     for (const [key, value] of enEntries) {
       if (zh.get(key) === value) expect(allowed.has(key), key).toBe(true);
@@ -48,7 +54,7 @@ describe("message dictionaries", () => {
   it("contains Chinese characters in translated values", () => {
     const zh = new Map(zhEntries);
     for (const [key] of enEntries) {
-      if (key === "app.name") continue;
+      if (key === "app.name" || key.startsWith("options.contractLabel")) continue;
       expect(zh.get(key), key).toMatch(/\p{Script=Han}/u);
     }
   });

@@ -13,7 +13,14 @@ export type LedgerEventType =
   | "IN_KIND_CONTRIBUTION"
   | "DIVIDEND"
   | "INTEREST"
-  | "FEE";
+  | "FEE"
+  | OptionEventType;
+
+export type OptionEventType =
+  | "OPTION_TRADE"
+  | "OPTION_EXPIRATION"
+  | "OPTION_EXERCISE"
+  | "OPTION_ASSIGNMENT";
 
 interface BaseLedgerEvent {
   id: string;
@@ -95,6 +102,61 @@ export interface Fee extends BaseLedgerEvent {
   category: "COMMISSION" | "ADR_FEE" | "OTHER";
 }
 
+export type OptionRight = "CALL" | "PUT";
+
+/**
+ * A US-listed equity/ETF option series, USD, physically settled.
+ * `multiplier` is always stored (100 for standard contracts) so a later
+ * default can never reinterpret saved events.
+ */
+export interface OptionContractFields {
+  underlying: string;
+  expiry: string; // YYYY-MM-DD, last trading day
+  strike: number; // USD per share
+  right: OptionRight;
+  multiplier: number;
+}
+
+export type OptionTradeAction =
+  | "BUY_TO_OPEN"
+  | "SELL_TO_OPEN"
+  | "BUY_TO_CLOSE"
+  | "SELL_TO_CLOSE";
+
+export interface OptionTrade extends BaseLedgerEvent, OptionContractFields {
+  type: "OPTION_TRADE";
+  action: OptionTradeAction;
+  contracts: number; // positive whole number
+  premiumUsd: number; // per share, as quoted
+  feeUsd: number; // total for the order
+}
+
+/** Contracts expired worthless: no cash moves. */
+export interface OptionExpiration extends BaseLedgerEvent, OptionContractFields {
+  type: "OPTION_EXPIRATION";
+  contracts: number;
+}
+
+/** Long contracts exercised by you: shares change hands at the strike. */
+export interface OptionExercise extends BaseLedgerEvent, OptionContractFields {
+  type: "OPTION_EXERCISE";
+  contracts: number;
+  feeUsd: number;
+}
+
+/** Short contracts assigned to you: shares change hands at the strike. */
+export interface OptionAssignment extends BaseLedgerEvent, OptionContractFields {
+  type: "OPTION_ASSIGNMENT";
+  contracts: number;
+  feeUsd: number;
+}
+
+export type OptionLedgerEvent =
+  | OptionTrade
+  | OptionExpiration
+  | OptionExercise
+  | OptionAssignment;
+
 export type LedgerEvent =
   | CnyDeposit
   | CnyWithdrawal
@@ -105,4 +167,20 @@ export type LedgerEvent =
   | InKindContribution
   | Dividend
   | Interest
-  | Fee;
+  | Fee
+  | OptionLedgerEvent;
+
+const OPTION_EVENT_TYPES: ReadonlySet<string> = new Set<OptionEventType>([
+  "OPTION_TRADE",
+  "OPTION_EXPIRATION",
+  "OPTION_EXERCISE",
+  "OPTION_ASSIGNMENT",
+]);
+
+export function isOptionEvent(event: LedgerEvent): event is OptionLedgerEvent {
+  return OPTION_EVENT_TYPES.has(event.type);
+}
+
+export function isOptionEventType(type: unknown): type is OptionEventType {
+  return typeof type === "string" && OPTION_EVENT_TYPES.has(type);
+}

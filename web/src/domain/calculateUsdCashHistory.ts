@@ -1,11 +1,15 @@
 import type { LedgerEvent } from "./ledger";
 import { sortLedgerEventsChronologically } from "./sortLedgerEvents";
+import { translateRef, type MessageRef } from "../i18n/translate";
+import { describeOptionEventRef } from "./options/describeOptionEvent";
 
 export interface UsdCashTransaction {
   id: string;
   occurredAt: string;
   eventType: LedgerEvent["type"];
   description: string;
+  /** Translatable description (option events); `description` is its English text. */
+  descriptionRef?: MessageRef;
   inflowUsd: number;
   outflowUsd: number;
   balanceUsd: number;
@@ -14,6 +18,11 @@ export interface UsdCashTransaction {
 interface UsdCashMovement {
   amountUsd: number;
   description: string;
+  descriptionRef?: MessageRef;
+}
+
+function optionMovement(amountUsd: number, ref: MessageRef): UsdCashMovement {
+  return { amountUsd, description: translateRef("en", ref), descriptionRef: ref };
 }
 
 function getUsdCashMovement(
@@ -76,10 +85,30 @@ function getUsdCashMovement(
               : "Other USD expense",
       };
 
+    case "OPTION_TRADE": {
+      const amount = event.contracts * event.multiplier * event.premiumUsd;
+      const buys = event.action === "BUY_TO_OPEN" || event.action === "BUY_TO_CLOSE";
+      return optionMovement(
+        buys ? -(amount + event.feeUsd) : amount - event.feeUsd,
+        describeOptionEventRef(event),
+      );
+    }
+
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT": {
+      const notional = event.contracts * event.multiplier * event.strike;
+      const buysShares = (event.type === "OPTION_EXERCISE") === (event.right === "CALL");
+      return optionMovement(
+        buysShares ? -(notional + event.feeUsd) : notional - event.feeUsd,
+        describeOptionEventRef(event),
+      );
+    }
+
     case "CNY_DEPOSIT":
     case "CNY_WITHDRAWAL":
     case "IN_KIND_CONTRIBUTION":
     case "STOCK_SPLIT":
+    case "OPTION_EXPIRATION":
       return undefined;
   }
 }
@@ -105,6 +134,7 @@ export function calculateUsdCashHistory(
           occurredAt: event.occurredAt,
           eventType: event.type,
           description: movement.description,
+          ...(movement.descriptionRef ? { descriptionRef: movement.descriptionRef } : {}),
           inflowUsd: Math.max(movement.amountUsd, 0),
           outflowUsd: Math.max(-movement.amountUsd, 0),
           balanceUsd,

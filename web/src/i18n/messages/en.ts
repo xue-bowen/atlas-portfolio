@@ -1,3 +1,5 @@
+import { optionsEn } from "./options.en";
+
 /**
  * English is the source of truth for message keys. `zh-Hans.ts` is typed
  * against `Messages`, so a missing or extra key there fails the build.
@@ -32,6 +34,7 @@ export const en = {
     notReplaced: "The existing browser data has not been replaced.",
     restoreBackup: "Restore a valid Atlas JSON backup",
   },
+  options: optionsEn,
 };
 
 export type Messages = typeof en;

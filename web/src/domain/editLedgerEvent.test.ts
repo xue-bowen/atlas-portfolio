@@ -55,6 +55,8 @@ describe("transaction editing", () => {
       totalFeesUsd: 5,
       realizedPnlUsd: 42.5,
       positions: [{ symbol: "ANON", quantity: 2.5, costUsd: 227.5 }],
+      optionPositions: [],
+      realizedOptionPnlUsd: 0,
     });
   });
 

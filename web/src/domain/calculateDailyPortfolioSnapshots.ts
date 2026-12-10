@@ -7,6 +7,8 @@ import {
 import { calculatePortfolioValuation } from "./calculatePortfolioValuation";
 import type { LedgerEvent } from "./ledger";
 import type { FxRate, SecurityQuote } from "./marketData";
+import { calculateOptionsValuation } from "./options/calculateOptionsValuation";
+import type { OptionMark } from "./options/optionMarks";
 
 export const DAILY_PORTFOLIO_SNAPSHOT_CALCULATION_VERSION = 1;
 
@@ -34,6 +36,11 @@ export interface DailyPortfolioValuationInput {
   securityQuotes: SecurityQuote[];
   usdCnyRate?: FxRate;
   hkdCnyRate?: FxRate;
+  /**
+   * Manual option marks; only needed while option contracts are open.
+   * Option underlyings with a profile are included in securityMappings/Quotes.
+   */
+  optionMarks?: OptionMark[];
 }
 
 export interface DailyPortfolioSnapshot {
@@ -43,6 +50,8 @@ export interface DailyPortfolioSnapshot {
   cashValueCny: number;
   securitiesMarketValueUsd: number;
   securitiesMarketValueCny: number;
+  /** Long option value minus short option liability, USD (0 without options). */
+  optionsValueUsd: number;
   navCny: number;
   externalFlows: ValuedExternalFlow[];
   externalCashContributionsCny: number;
@@ -54,6 +63,7 @@ export interface DailyPortfolioSnapshot {
     securityQuotes: SecurityQuote[];
     usdCnyRate?: FxRate;
     hkdCnyRate?: FxRate;
+    optionMarks?: OptionMark[];
   };
 }
 
@@ -232,9 +242,23 @@ export function calculateDailyPortfolioSnapshots(
       input.securityMappings,
       input.securityQuotes,
     );
+    const optionsValuation =
+      balances.optionPositions.length > 0
+        ? calculateOptionsValuation({
+            optionPositions: balances.optionPositions,
+            stockPositions: balances.positions,
+            usdCash: balances.usdCash,
+            date: input.date,
+            ledger: eventsThroughDate,
+            marks: input.optionMarks ?? [],
+            securityMappings: input.securityMappings,
+            securityQuotes: input.securityQuotes,
+          })
+        : undefined;
     const portfolioValuation = calculatePortfolioValuation({
       cashValuation,
       holdingsValuation,
+      optionsValuation,
       usdCnyRate,
     });
 
@@ -269,6 +293,7 @@ export function calculateDailyPortfolioSnapshots(
         portfolioValuation.totalSecuritiesMarketValueUsd!,
       securitiesMarketValueCny:
         portfolioValuation.totalSecuritiesMarketValueCny!,
+      optionsValueUsd: portfolioValuation.optionsNetValueUsd ?? 0,
       navCny: portfolioValuation.totalPortfolioValueCny,
       externalFlows,
       externalCashContributionsCny,
@@ -283,6 +308,7 @@ export function calculateDailyPortfolioSnapshots(
         securityQuotes: [...input.securityQuotes],
         usdCnyRate: input.usdCnyRate,
         hkdCnyRate: input.hkdCnyRate,
+        ...(input.optionMarks ? { optionMarks: [...input.optionMarks] } : {}),
       },
     };
   });

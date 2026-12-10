@@ -1,4 +1,5 @@
 import type { Messages } from "./en";
+import { optionsZhHans } from "./options.zh-Hans";
 
 /** Simplified Chinese. Typed against the English source: same keys, same `{placeholders}`. */
 export const zhHans: Messages = {
@@ -28,4 +29,5 @@ export const zhHans: Messages = {
     notReplaced: "浏览器中现有的数据没有被替换。",
     restoreBackup: "恢复有效的 Atlas JSON 备份",
   },
+  options: optionsZhHans,
 };
