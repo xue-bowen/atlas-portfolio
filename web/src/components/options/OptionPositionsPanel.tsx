@@ -33,8 +33,11 @@ export function OptionPositionsPanel({ valuation, valuationDate, marks, marksErr
     <section className="holdings-valuation-panel option-positions-panel" aria-labelledby="option-positions-heading">
       <div>
         <h2 id="option-positions-heading">{t("options.table.heading")}</h2>
-        <p>{t("options.table.intro")}</p>
-        <p className="option-mark-help">{t("options.markHelp")}</p>
+        <details className="disclosure">
+          <summary>{t("disclosure.options")}</summary>
+          <p>{t("options.table.intro")}</p>
+          <p className="option-mark-help">{t("options.markHelp")}</p>
+        </details>
       </div>
 
       <dl className="holdings-valuation-summary option-summary">
@@ -84,6 +87,16 @@ export function OptionPositionsPanel({ valuation, valuationDate, marks, marksErr
         </p>
       )}
 
+      <ul className="option-positions-cards">
+        {valuation.positions.map((position) => (
+          <OptionCard
+            key={position.key}
+            position={position}
+            markOpen={markKey === position.key}
+            onToggleMark={() => setMarkKey(markKey === position.key ? null : position.key)}
+          />
+        ))}
+      </ul>
       <div className="holdings-valuation-table-wrap option-table-wrap">
         <table className="option-positions-table">
           <thead>
@@ -127,6 +140,61 @@ export function OptionPositionsPanel({ valuation, valuationDate, marks, marksErr
         </div>
       )}
     </section>
+  );
+}
+
+function OptionCard({
+  position,
+  markOpen,
+  onToggleMark,
+}: {
+  position: OptionPositionValuation;
+  markOpen: boolean;
+  onToggleMark: () => void;
+}) {
+  const i18n = useI18n();
+  const { t, fmt } = i18n;
+  const dte = position.mark.expiredUnresolved
+    ? t("options.table.expiredDays", { days: -position.daysToExpiry })
+    : t("options.table.days", { days: position.daysToExpiry });
+  const dteClass = position.mark.expiredUnresolved
+    ? "option-dte option-dte-expired"
+    : position.daysToExpiry <= EXPIRING_SOON_DAYS
+      ? "option-dte option-dte-soon"
+      : "option-dte";
+  const estimated = position.mark.source === "INTRINSIC" || position.mark.raisedToIntrinsic;
+  const coverage = coverageText(i18n, position);
+  return (
+    <li className="option-position-card" data-option-key={position.key}>
+      <div className="option-position-card-head">
+        <div className="ledger-row-copy">
+          <span className="ledger-row-title">{contractText(i18n, position.contract)}</span>
+          <span className="ledger-row-sub">
+            {t(`options.side.${position.side}`)} · {position.contracts} · {fmt.money(position.averagePremiumUsd, "USD")}
+          </span>
+        </div>
+        <div className="option-position-card-value">
+          <span className={position.valueUsd !== undefined && position.valueUsd < 0 ? "ledger-row-amount option-negative" : "ledger-row-amount"}>
+            {position.valueUsd === undefined ? t("options.table.unavailable") : signedUsd(i18n, position.valueUsd)}
+          </span>
+          <span className="ledger-row-sub">
+            {position.unrealizedPnlUsd === undefined ? "—" : signedUsd(i18n, position.unrealizedPnlUsd)}
+          </span>
+        </div>
+      </div>
+      <div className="option-chip-row">
+        {coverage && <span className={`option-coverage option-coverage-${position.coverage!.toLowerCase()}`}>{coverage}</span>}
+        <span className={`option-mark-badge option-mark-${position.mark.source.toLowerCase()}${estimated ? " option-mark-estimated" : ""}`}>
+          {position.mark.markUsd === undefined ? t("options.table.unavailable") : fmt.money(position.mark.markUsd, "USD")}
+          {" · "}
+          {markSourceText(i18n, position.mark)}
+        </span>
+        <span className={dteClass}>{dte}</span>
+      </div>
+      <button type="button" className="secondary-button" aria-expanded={markOpen} aria-controls={markOpen ? "option-mark-editor" : undefined} onClick={onToggleMark}>
+        {markOpen ? t("options.table.hideMark") : t("options.table.enterMark")}
+      </button>
+    </li>
   );
 }
 

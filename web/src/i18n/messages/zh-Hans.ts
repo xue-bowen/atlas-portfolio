@@ -66,6 +66,13 @@ export const zhHans: Messages = {
     personalLedger: "个人账本，只保存在当前浏览器中。",
     demoLedger: "用于计算和开发测试的演示账本。",
   },
+  disclosure: {
+    valuation: "估值说明与数据来源",
+    performance: "说明与对比",
+    chart: "图表说明",
+    source: "关于此数据来源",
+    options: "期权价值说明",
+  },
   eventType: {
     CNY_DEPOSIT: "人民币入金",
     CNY_WITHDRAWAL: "人民币出金",
@@ -224,6 +231,7 @@ export const zhHans: Messages = {
     partial: "部分历史：{requested} 个收盘日中有 {plotted} 个可以估值（{start} 至 {end}）。",
     navHeading: "人民币组合价值走势",
     twrHeading: "美元时间加权收益率（TWR）",
+    cumulative: "累计收益",
     twrSummary: "累计 {return} · {start} 至 {end} · {count} 个收盘日",
     benchmarksHeading: "IVV 与 QQQ 对比",
     benchmarksIntro: "同一期间，按分红及拆股调整后的每日收盘价计算的美元收益。起止两端使用同一数据源。",

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { UsdCashTransaction } from "../domain/calculateUsdCashHistory";
 import { useI18n } from "../i18n/useI18n";
+import { ledgerIconForType } from "./describeEvent";
 import { MonthFilter, PagedListFooter } from "./PagedListControls";
 import {
   DEFAULT_PAGE_SIZE,
@@ -41,6 +42,31 @@ export function UsdCashHistoryTable({
           setRequested(pageSize);
         }}
       />
+      <ul className="cash-history-cards">
+        {filtered.slice(0, shown).map((transaction) => (
+          <li key={transaction.id} className="cash-history-card">
+            <span className="row-icon" data-icon={ledgerIconForType(transaction.eventType)} aria-hidden="true" />
+            <span className="ledger-row-copy">
+              <span className="ledger-row-title">{t(`eventType.${transaction.eventType}`)}</span>
+              <span className="ledger-row-sub">
+                <span className="ledger-row-date">{transaction.occurredAt}</span>
+                {tRef(transaction.description)}
+              </span>
+            </span>
+            <span className="cash-history-card-figures">
+              {transaction.inflowUsd > 0 && (
+                <span className="ledger-row-amount ledger-row-amount-in">+{formatUsd(transaction.inflowUsd)}</span>
+              )}
+              {transaction.outflowUsd > 0 && (
+                <span className="ledger-row-amount ledger-row-amount-out">−{formatUsd(transaction.outflowUsd)}</span>
+              )}
+              <span className="ledger-row-sub">
+                {t("cashHistory.balance")} {formatUsd(transaction.balanceUsd)}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
       <div className="cash-history-table-wrap">
         <table>
           <thead>

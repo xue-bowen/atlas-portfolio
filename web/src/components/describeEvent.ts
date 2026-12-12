@@ -3,6 +3,28 @@ import { describeOptionEventRef } from "../domain/options/describeOptionEvent";
 import { formattersFor } from "../i18n/format";
 import { messageRef, type MessageRef } from "../i18n/translate";
 
+/** Decorative row icon. The visible label still comes from the dictionary. */
+export type LedgerIconName =
+  | "deposit"
+  | "withdraw"
+  | "exchange"
+  | "buy"
+  | "sell"
+  | "split"
+  | "cashback"
+  | "dividend"
+  | "interest"
+  | "fee"
+  | "option";
+
+export type LedgerAmountTone = "in" | "out" | "neutral";
+
+export interface LedgerRowAmount {
+  /** A figure already present in `describeEvent` for this event, same symbols and decimals. */
+  text: string;
+  tone: LedgerAmountTone;
+}
+
 // Currency formatting is the same in every UI language (fixed $ / ¥ / HK$).
 const { money } = formattersFor("en");
 const cny = (amount: number) => `¥${amount.toFixed(2)}`;
@@ -54,5 +76,77 @@ export function describeEvent(event: LedgerEvent): MessageRef {
         category: messageRef(`feeCategory.${event.category}`),
         amount: money(event.amountUsd, "USD"),
       });
+  }
+}
+
+export function ledgerIconForType(type: LedgerEvent["type"]): LedgerIconName {
+  switch (type) {
+    case "CNY_DEPOSIT":
+      return "deposit";
+    case "CNY_WITHDRAWAL":
+      return "withdraw";
+    case "FX_TO_USD":
+    case "FX_TO_CNY":
+      return "exchange";
+    case "BUY":
+      return "buy";
+    case "SELL":
+      return "sell";
+    case "STOCK_SPLIT":
+      return "split";
+    case "IN_KIND_CONTRIBUTION":
+      return "cashback";
+    case "DIVIDEND":
+      return "dividend";
+    case "INTEREST":
+      return "interest";
+    case "FEE":
+      return "fee";
+    case "OPTION_TRADE":
+    case "OPTION_EXPIRATION":
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT":
+      return "option";
+  }
+}
+
+/**
+ * Right-hand figure for a ledger row. Uses the same ungrouped symbols as
+ * `describeEvent` (or `money()` where that description already does) so the
+ * row does not introduce a differently rounded number.
+ */
+export function ledgerRowAmount(event: LedgerEvent): LedgerRowAmount | null {
+  switch (event.type) {
+    case "CNY_DEPOSIT":
+      return { text: `+${cny(event.amountCny)}`, tone: "in" };
+    case "CNY_WITHDRAWAL":
+      return { text: `−${cny(event.amountCny)}`, tone: "out" };
+    case "FX_TO_USD":
+      return { text: `+${usd(event.amountUsd)}`, tone: "in" };
+    case "FX_TO_CNY":
+      return { text: `+${cny(event.amountCny)}`, tone: "in" };
+    case "BUY":
+    case "SELL":
+      return { text: usd(event.priceUsd), tone: "neutral" };
+    case "STOCK_SPLIT":
+      return { text: `${event.newShares}:${event.oldShares}`, tone: "neutral" };
+    case "IN_KIND_CONTRIBUTION":
+      return { text: usd(event.priceUsd), tone: "neutral" };
+    case "DIVIDEND":
+      return { text: `+${usd(event.grossAmountUsd)}`, tone: "in" };
+    case "INTEREST":
+      return {
+        text: `+${"amountUsd" in event ? money(event.amountUsd, "USD") : money(event.amount, event.currency)}`,
+        tone: "in",
+      };
+    case "FEE":
+      return { text: `−${money(event.amountUsd, "USD")}`, tone: "out" };
+    case "OPTION_TRADE":
+      return { text: money(event.premiumUsd, "USD"), tone: "neutral" };
+    case "OPTION_EXPIRATION":
+      return null;
+    case "OPTION_EXERCISE":
+    case "OPTION_ASSIGNMENT":
+      return { text: money(event.strike, "USD"), tone: "neutral" };
   }
 }

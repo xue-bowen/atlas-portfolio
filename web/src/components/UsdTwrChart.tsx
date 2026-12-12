@@ -114,9 +114,12 @@ export function UsdTwrChart({ points, benchmarks = [] }: UsdTwrChartProps) {
             <span className={`performance-chart-legend-benchmark ${benchmarkClass[line.symbol] ?? ""}`} /> {t("chart.twr.legendBenchmark", { symbol: line.symbol })}
           </span>
         ))}
-        <span className="performance-chart-note">
-          {t("chart.twr.note")}
-        </span>
+        <details className="disclosure disclosure-inline">
+          <summary>{t("disclosure.chart")}</summary>
+          <span className="performance-chart-note">
+            {t("chart.twr.note")}
+          </span>
+        </details>
       </figcaption>
     </figure>
   );

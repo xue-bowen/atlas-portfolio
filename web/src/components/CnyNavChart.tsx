@@ -116,9 +116,12 @@ export function CnyNavChart({ points, showContributions = true }: CnyNavChartPro
             contributions: cny(lastPoint.cumulativeNetContributionsCny),
           })}
         </span>
-        <span className="performance-chart-note">
-          {t(showContributions ? "chart.nav.note" : "chart.nav.contributionsHidden")}
-        </span>
+        <details className="disclosure disclosure-inline">
+          <summary>{t("disclosure.chart")}</summary>
+          <span className="performance-chart-note">
+            {t(showContributions ? "chart.nav.note" : "chart.nav.contributionsHidden")}
+          </span>
+        </details>
       </figcaption>
     </figure>
   );

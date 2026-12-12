@@ -84,9 +84,14 @@ export function StockSplitForm({ ledger, initialDate, onSave }: Props) {
         <div className="transaction-form-grid">
           <label>{t("split.newShares")}<input type="number" value={newShares} min="1" step="1" onChange={(e) => setNewShares(e.target.value)} required /></label>
           <label>{t("split.oldShares")}<input type="number" value={oldShares} min="1" step="1" onChange={(e) => setOldShares(e.target.value)} required /></label>
-          <label>{t("form.noteOptional")}<textarea value={note} onChange={(e) => setNote(e.target.value)} /></label>
         </div>
       </fieldset>
+      <details className="transaction-advanced">
+        <summary>{t("form.notes")}</summary>
+        <div className="transaction-form-grid">
+          <label>{t("form.noteOptional")}<textarea value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        </div>
+      </details>
       <section className="transaction-impact-preview" aria-label={t("split.previewAria")}>
         <h3>{t("form.step3Recalculated")}</h3>
         {error ? <p role="alert">{tRef(error)}</p> : !projected ? <p>{t("split.incomplete")}</p> : (

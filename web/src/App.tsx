@@ -78,6 +78,7 @@ import { completedUsCloseDate } from "./domain/completedUsCloseDate";
 import { addStockSplitEvent } from "./domain/addStockSplitEvent";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
+import { useActiveSection } from "./components/useActiveSection";
 import { describeEvent } from "./components/describeEvent";
 import type { MessageKey } from "./i18n/messages";
 import { messageRef, type MessageRef } from "./i18n/translate";
@@ -1822,6 +1823,8 @@ export default function App() {
     }
   }
 
+  const activeSection = useActiveSection(ledgerLoadState.status === "READY");
+
   if (ledgerLoadState.status !== "READY") {
     return (
       <main className="app-shell ledger-load-screen">
@@ -1860,6 +1863,7 @@ export default function App() {
         </button>
         <nav>
           <NavLinks
+            activeId={activeSection}
             ids={[
               "dashboard",
               "portfolio",
@@ -1883,6 +1887,314 @@ export default function App() {
           </p>
         </header>
 
+      <section
+        id="portfolio"
+        className="portfolio-valuation-panel page-section"
+        aria-labelledby="portfolio-valuation"
+        data-testid="portfolio-valuation"
+      >
+        <p className="section-eyebrow">{t("nav.portfolio")}</p>
+        <h2 id="portfolio-valuation">{t("valuation.heading")}</h2>
+
+        {portfolioValuation.unavailableReasons.length > 0 && (
+          <p className="portfolio-valuation-warning" role="status">
+            {t("valuation.incomplete", {
+              reasons: portfolioValuation.unavailableReasons
+                .map((reason) => t(portfolioValuationReasonKey(reason)))
+                .join(t("common.reasonSeparator")),
+            })}
+          </p>
+        )}
+        {(staleSecurityQuoteCount > 0 ||
+          staleCashValuationCurrencies.length > 0) && (
+          <p className="portfolio-valuation-warning" role="status">
+            {t("valuation.stale", {
+              items: joinWithAnd([
+                ...(staleSecurityQuoteCount > 0
+                  ? [t("valuation.staleQuotes", { count: staleSecurityQuoteCount })]
+                  : []),
+                ...(staleCashValuationCurrencies.length > 0
+                  ? [t("valuation.staleFx", { currencies: joinWithAnd(staleCashValuationCurrencies) })]
+                  : []),
+              ]),
+            })}
+          </p>
+        )}
+        {staleCashValuationCurrencies.length > 0 && (
+          <p className="cash-valuation-warning" role="status">
+            {t("cashValuation.stale", { currencies: joinWithAnd(staleCashValuationCurrencies) })}
+          </p>
+        )}
+
+        <div className="hero-card">
+          <p className="metric-label">{t("valuation.total")}</p>
+          <p className="hero-metric">
+            {portfolioValuation.totalPortfolioValueCny === undefined
+              ? t("common.unavailable")
+              : cny.format(portfolioValuation.totalPortfolioValueCny)}
+          </p>
+        </div>
+
+        <dl className="mini-cards">
+          <div>
+            <dt>{t("valuation.totalCash")}</dt>
+            <dd>
+              {portfolioValuation.totalCashValueCny === undefined
+                ? t("common.unavailable")
+                : cny.format(portfolioValuation.totalCashValueCny)}
+            </dd>
+            <small>{t("valuation.totalCashHint")}</small>
+          </div>
+          <div>
+            <dt>{t("valuation.securities")}</dt>
+            <dd>
+              {portfolioValuation.totalSecuritiesMarketValueUsd === undefined
+                ? t("valuation.covered", { amount: usd.format(portfolioValuation.coveredSecuritiesMarketValueUsd) })
+                : usd.format(
+                    portfolioValuation.totalSecuritiesMarketValueUsd,
+                  )}
+            </dd>
+            <small>
+              {t("valuation.positionsCovered", {
+                covered: holdingsValuation.coveredPositionCount,
+                total: holdingsValuation.totalPositionCount,
+              })}
+            </small>
+          </div>
+          <div>
+            <dt>{t("valuation.securitiesCny")}</dt>
+            <dd>
+              {portfolioValuation.totalSecuritiesMarketValueCny !== undefined
+                ? cny.format(portfolioValuation.totalSecuritiesMarketValueCny)
+                : portfolioValuation.coveredSecuritiesMarketValueCny !==
+                    undefined
+                  ? t("valuation.covered", { amount: cny.format(portfolioValuation.coveredSecuritiesMarketValueCny) })
+                  : t("common.unavailable")}
+            </dd>
+            <small>
+              {valuationFxRates.USD_CNY
+                ? t("valuation.usdCnyRate", { rate: fxRateNumber.format(valuationFxRates.USD_CNY.rate.rate) })
+                : t("valuation.usdCnyUnavailable")}
+            </small>
+          </div>
+          <OptionsValueTile valuation={optionsValuation} portfolioValuation={portfolioValuation} />
+        </dl>
+
+        <div className="holdings-block">
+        <div className="holdings-valuation-heading">
+          <div>
+            <h2>{t("positions.heading")}</h2>
+          </div>
+          <button
+            type="button"
+            className="icon-text-button"
+            onClick={() => void refreshHoldingsQuotes(true)}
+            disabled={Object.values(positionQuoteStates).some(
+              (state) => state.status === "LOADING",
+            )}
+          >
+            {t("positions.refresh")}
+          </button>
+        </div>
+
+        {balances.positions.length === 0 ? (
+          <p>{t("positions.none")}</p>
+        ) : (
+          <>
+            <dl className="holdings-valuation-summary">
+              <div>
+                <dt>{t("positions.coverage")}</dt>
+                <dd>
+                  {t("positions.coverageValue", {
+                    covered: holdingsValuation.coveredPositionCount,
+                    total: holdingsValuation.totalPositionCount,
+                  })}
+                </dd>
+              </div>
+              <div>
+                <dt>{t("positions.coveredValue")}</dt>
+                <dd>{usd.format(holdingsValuation.coveredMarketValueUsd)}</dd>
+              </div>
+              <div>
+                <dt>{t("positions.totalValue")}</dt>
+                <dd>
+                  {holdingsValuation.totalMarketValueUsd === undefined
+                    ? t("positions.totalUnavailable")
+                    : usd.format(holdingsValuation.totalMarketValueUsd)}
+                </dd>
+              </div>
+            </dl>
+
+            <ul className="holdings-list">
+                  {holdingsValuation.positions.map((position) => {
+                    const quoteState = positionQuoteStates[position.symbol];
+                    const tradingViewUrl = position.security
+                      ? createTradingViewSymbolUrl(position.security)
+                      : undefined;
+                    const statusText =
+                      position.status === "MISSING_SECURITY_IDENTIFIER"
+                        ? t("positions.profileRequired")
+                        : quoteState?.status === "LOADING"
+                          ? t("positions.loadingQuote")
+                          : quoteState?.status === "ERROR"
+                            ? tRef(quoteState.error)
+                            : position.status === "VALUED" &&
+                                quoteState?.status === "RESOLVED"
+                              ? tRef(describeSecurityQuoteStatus(
+                                  quoteState.resolution,
+                                )) +
+                                ` · ${tRef(providerNameRef(quoteState.resolution.quote.provider))}`
+                              : t("positions.quoteUnavailable");
+                    const quoteText = position.status === "VALUED"
+                      ? `${usd.format(position.quote.price)} · ${position.quote.marketTimestamp.slice(0, 10)}`
+                      : "—";
+
+                    return (
+                      <li
+                        key={position.symbol}
+                        className="holding-row"
+                        data-testid={`holding-valuation-${position.symbol}`}
+                      >
+                        <span className="holding-symbol" aria-hidden="true">{position.symbol.slice(0, 4)}</span>
+                        <span className="ledger-row-copy">
+                          <span className="ledger-row-title">{position.symbol}</span>
+                          <span className="ledger-row-sub">
+                            {t("common.shares")} {position.quantity}
+                            {" · "}
+                            {t("common.averageCost")} {usd.format(position.averageCostUsd)}
+                            {" · "}
+                            {t("positions.lastQuote")} {quoteText}
+                          </span>
+                          <span className="ledger-row-sub">
+                            <span className="status-dot" data-status={position.status === "VALUED" ? "ok" : "missing"} aria-hidden="true" />
+                            {statusText}
+                            {tradingViewUrl ? (
+                              <>
+                                {" · "}
+                                <a
+                                  href={tradingViewUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  aria-label={t("positions.viewSymbolOnTradingView", { symbol: position.symbol })}
+                                >
+                                  {t("positions.viewOnTradingView")}
+                                </a>
+                              </>
+                            ) : null}
+                          </span>
+                        </span>
+                        <span className="holding-figures">
+                          <span className="ledger-row-amount">
+                            {position.status === "VALUED" ? usd.format(position.marketValueUsd) : "—"}
+                          </span>
+                          <span className="ledger-row-sub">
+                            {t("common.unrealizedPnl")}{" "}
+                            {position.status === "VALUED" ? usd.format(position.unrealizedPnlUsd) : "—"}
+                          </span>
+                        </span>
+                      </li>
+                    );
+                  })}
+            </ul>
+          </>
+        )}
+        </div>
+        <details className="disclosure">
+          <summary>{t("disclosure.source")}</summary>
+          <p>{t("positions.intro")}</p>
+          <h3>{t("positions.sourceHeading")}</h3>
+          <p>
+            {t("positions.source", {
+              source: t(yahooBridgeUrl ? "positions.sourceYahoo" : "positions.sourceEastmoney"),
+            })}
+          </p>
+          <p>{t("positions.splitsHint")}</p>
+        </details>
+        <details className="disclosure">
+          <summary>{t("disclosure.valuation")}</summary>
+          <p>{t("valuation.intro")}</p>
+          <p>{t("valuation.totalHint")}</p>
+          <dl className="portfolio-valuation-grid">
+            <div>
+              <dt>{t("valuation.closeDate")}</dt>
+              <dd>{securityQuoteDateRange}</dd>
+              <small>{t("valuation.closeDateHint")}</small>
+            </div>
+            <div>
+              <dt>{t("valuation.fxDate")}</dt>
+              <dd>
+                {valuationFxRates.USD_CNY?.rate.marketTimestamp.slice(0, 10) ??
+                  t("common.unavailable")}
+              </dd>
+              <small>
+                {valuationFxRates.USD_CNY
+                  ? tRef(describeFxStatus(valuationFxRates.USD_CNY))
+                  : t("valuation.inputMissing")}
+              </small>
+            </div>
+          </dl>
+          <div className="cash-valuation-panel">
+            <h3 id="cash-valuation">{t("cashValuation.heading")}</h3>
+            <p>{t("cashValuation.intro")}</p>
+            <dl className="cash-valuation-grid">
+              <div>
+                <dt>{t("common.cnyCash")}</dt>
+                <dd>{cny.format(cashValuation.cnyCashValueCny)}</dd>
+                <small>{t("cashValuation.cnyHint")}</small>
+              </div>
+              <div>
+                <dt>{t("cashValuation.usdInCny")}</dt>
+                <dd>
+                  {cashValuation.usdCashValueCny === undefined
+                    ? t("common.unavailable")
+                    : cny.format(cashValuation.usdCashValueCny)}
+                </dd>
+                <small>
+                  {cashValuation.usdCashValueCny === undefined
+                    ? t("valuation.usdCnyUnavailable")
+                    : t("cashValuation.usdAtRate", { amount: usd.format(balances.usdCash) })}
+                </small>
+              </div>
+              <div>
+                <dt>{t("cashValuation.hkdInCny")}</dt>
+                <dd>
+                  {cashValuation.hkdCashValueCny === undefined
+                    ? t("common.unavailable")
+                    : cny.format(cashValuation.hkdCashValueCny)}
+                </dd>
+                <small>
+                  {cashValuation.hkdCashValueCny === undefined
+                    ? t("cashValuation.hkdUnavailable")
+                    : t("cashValuation.hkdAtRate", { amount: hkd.format(balances.hkdCash) })}
+                </small>
+              </div>
+              <div className="cash-valuation-total">
+                <dt>{t("valuation.totalCash")}</dt>
+                <dd>
+                  {cashValuation.totalCashValueCny === undefined
+                    ? t("common.unavailable")
+                    : cny.format(cashValuation.totalCashValueCny)}
+                </dd>
+                <small>
+                  {cashValuation.unavailableCurrencies.length > 0
+                    ? t("cashValuation.missingRate", { currencies: joinWithAnd(cashValuation.unavailableCurrencies) })
+                    : t("cashValuation.cashOnly")}
+                </small>
+              </div>
+            </dl>
+          </div>
+        </details>
+      </section>
+
+      <OptionPositionsPanel
+        valuation={optionsValuation}
+        valuationDate={currentLocalDate()}
+        marks={optionMarks.marks}
+        marksError={optionMarks.error}
+        onSaveMark={optionMarks.saveMark}
+        onDeleteMark={optionMarks.deleteMark}
+      />
+
         <section
           id="transactions"
           className="transaction-workspace page-section"
@@ -1890,7 +2202,7 @@ export default function App() {
           <div className="page-section-heading">
             <p className="section-eyebrow">{t("nav.transactions")}</p>
             <h2>{t("nav.addTransaction")}</h2>
-            <p>
+            <p className="form-footnote">
               {t("form.intro")}
             </p>
           </div>
@@ -2023,8 +2335,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.costsAndNotes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.costsAndNotes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.feeUsd")}
@@ -2047,7 +2359,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -2204,8 +2516,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.costsAndNotes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.costsAndNotes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.feeUsd")}
@@ -2228,7 +2540,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -2366,8 +2678,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -2380,7 +2692,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -2475,8 +2787,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -2489,7 +2801,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -2597,8 +2909,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -2609,7 +2921,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -2779,8 +3091,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -2793,7 +3105,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -2939,8 +3251,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -2953,7 +3265,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -3072,8 +3384,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -3086,7 +3398,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -3242,8 +3554,8 @@ export default function App() {
                     </div>
                   </fieldset>
 
-                  <fieldset>
-                    <legend>{t("form.notes")}</legend>
+                  <details className="transaction-advanced">
+                    <summary>{t("form.notes")}</summary>
                     <div className="transaction-form-grid">
                       <label>
                         {t("form.noteOptional")}
@@ -3256,7 +3568,7 @@ export default function App() {
                         />
                       </label>
                     </div>
-                  </fieldset>
+                  </details>
 
                   <section
                     className="transaction-impact-preview"
@@ -3336,353 +3648,148 @@ export default function App() {
 
         </section>
 
-      <section id="settings" className="page-section">
-        <p className="section-eyebrow">{t("nav.settings")}</p>
-        <h2>{t("language.heading")}</h2>
-        <p>{t("language.description")}</p>
-        <LanguageToggle className="language-toggle-settings" />
-        <h2>{t("backup.heading")}</h2>
-        <p>
-          {t("backup.intro")}
-        </p>
-        <button type="button" onClick={exportLedgerBackup}>
-          {t("backup.export")}
-        </button>
-        <p>
-          <label>
-            {t("backup.import")}{" "}
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={importLedgerBackup}
-            />
-          </label>
-        </p>
-        <h3>{t("merge.heading")}</h3>
-        <p>
-          {tNodes("merge.intro", {
-            csvLink: (
-              <a href="https://github.com/xue-bowen/atlas-portfolio/blob/main/docs/CSV_IMPORT.md" target="_blank" rel="noreferrer">
-                {t("merge.csvLink")}
-              </a>
-            ),
-          })}
-        </p>
-        <label>
-          {t("merge.choose")}{" "}
-          <input
-            type="file"
-            accept="application/json,.json,text/csv,.csv"
-            disabled={!isPersonalLedger || ledgerLoadState.status !== "READY"}
-            onChange={previewBatchImport}
+      <section className="ledger-section" aria-labelledby="ledger-heading">
+        <h2 id="ledger-heading">
+          {t(isPersonalLedger ? "ledger.personalHeading" : "ledger.demoHeading")}
+        </h2>
+        {ledger.length === 0 ? (
+          <p>{t("ledger.empty")}</p>
+        ) : (
+          <LedgerEventList
+            events={ledger}
+            describe={(event) => tRef(describeEvent(event))}
+            selectable={isPersonalLedger}
+            selectedEventId={selectedLedgerEventId}
+            onSelect={(eventId) => {
+              setEditingEventId(null);
+              setSelectedLedgerEventId(eventId);
+            }}
           />
-        </label>
-        {ledgerMergeError && <p role="alert">{tRef(ledgerMergeError)}</p>}
-        {pendingLedgerMerge && (
-          <section aria-label={t("merge.preview")} className="transaction-impact-preview">
-            <h4>{t("merge.preview")}</h4>
-            <p>{pendingLedgerMerge.fileName}</p>
+        )}
+
+        {isPersonalLedger && selectedLedgerEvent && (
+          <aside
+            className="transaction-detail-panel"
+            aria-labelledby="transaction-detail-heading"
+          >
+            <div className="transaction-detail-heading">
+              <div>
+                <p className="section-eyebrow">{t("ledger.detail")}</p>
+                <h3 id="transaction-detail-heading">
+                  {tRef(describeEvent(selectedLedgerEvent))}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingEventId(null);
+                  setSelectedLedgerEventId(null);
+                }}
+              >
+                {t("common.close")}
+              </button>
+            </div>
             <dl>
-              <div><dt>{t("merge.newEvents")}</dt><dd>{pendingLedgerMerge.preview.added.length}</dd></div>
-              <div><dt>{t("merge.skipped")}</dt><dd>{pendingLedgerMerge.preview.skippedCount}</dd></div>
-              <div><dt>{t("merge.ledgerAfter")}</dt><dd>{t("merge.eventCount", { count: pendingLedgerMerge.preview.ledger.length })}</dd></div>
-              <div><dt>{t("merge.cnyAfter")}</dt><dd>{cny.format(batchImportBalances!.cnyCash)}</dd></div>
-              <div><dt>{t("merge.usdAfter")}</dt><dd>{usd.format(batchImportBalances!.usdCash)}</dd></div>
+              <div>
+                <dt>{t("common.date")}</dt>
+                <dd>{selectedLedgerEvent.occurredAt}</dd>
+              </div>
+              <div>
+                <dt>{t("common.type")}</dt>
+                <dd>{t(`eventType.${selectedLedgerEvent.type}`)}</dd>
+              </div>
+              <div>
+                <dt>{t("common.account")}</dt>
+                <dd>{selectedLedgerEvent.accountId}</dd>
+              </div>
+              <div>
+                <dt>{t("common.note")}</dt>
+                <dd>{selectedLedgerEvent.note || "—"}</dd>
+              </div>
             </dl>
-            {pendingLedgerMerge.ignoredProfileCount > 0 && (
-              <p>{t("merge.ignoredProfiles", { count: pendingLedgerMerge.ignoredProfileCount })}</p>
+            {editingEventId === selectedLedgerEvent.id ? (
+              <TransactionEditor
+                key={selectedLedgerEvent.id}
+                event={selectedLedgerEvent}
+                ledger={ledger}
+                onSave={saveEditedLedgerEvent}
+                onCancel={() => setEditingEventId(null)}
+              />
+            ) : (
+              <>
+                <p>{t("ledger.editHint")}</p>
+                <div className="transaction-edit-actions">
+                  <button
+                    type="button"
+                    onClick={() => setEditingEventId(selectedLedgerEvent.id)}
+                  >
+                    {t("ledger.edit")}
+                  </button>
+                  <button
+                    className="danger-button"
+                    type="button"
+                    onClick={deleteSelectedLedgerEvent}
+                  >
+                    {t("ledger.delete")}
+                  </button>
+                </div>
+              </>
             )}
-            {pendingLedgerMerge.preview.added.length > 0 && (
-              <ol>
-                {pendingLedgerMerge.preview.added.slice(0, 10).map((event) => (
-                  <li key={event.id}>{event.occurredAt} · {tRef(describeEvent(event))}</li>
-                ))}
-              </ol>
-            )}
-            {pendingLedgerMerge.preview.added.length > 10 && (
-              <p>{t("merge.firstTen")}</p>
-            )}
-            <button type="button" disabled={pendingLedgerMerge.preview.added.length === 0} onClick={() => void confirmBatchImport()}>
-              {t("merge.save")}
-            </button>{" "}
-            <button type="button" onClick={() => setPendingLedgerMerge(null)}>{t("merge.cancel")}</button>
-          </section>
+          </aside>
         )}
       </section>
 
       <section id="cash" className="page-section">
         <p className="section-eyebrow">{t("nav.cash")}</p>
         <h2>{t("balances.heading")}</h2>
-        <ul>
-          <li>{t("balances.cny", { amount: cny.format(balances.cnyCash) })}</li>
-          <li>{t("balances.hkd", { amount: hkd.format(balances.hkdCash) })}</li>
-          <li>{t("balances.usd", { amount: usd.format(balances.usdCash) })}</li>
+        <ul className="balance-cards">
+          <li className={balances.cnyCash === 0 ? "balance-card is-zero" : "balance-card"}>
+            <span className="metric-label">{t("common.cnyCash")}</span>
+            <span className="balance-card-amount">{cny.format(balances.cnyCash)}</span>
+          </li>
+          <li className={balances.hkdCash === 0 ? "balance-card is-zero" : "balance-card"}>
+            <span className="metric-label">{t("common.hkdCash")}</span>
+            <span className="balance-card-amount">{hkd.format(balances.hkdCash)}</span>
+          </li>
+          <li className={balances.usdCash === 0 ? "balance-card is-zero" : "balance-card"}>
+            <span className="metric-label">{t("common.usdCash")}</span>
+            <span className="balance-card-amount">{usd.format(balances.usdCash)}</span>
+          </li>
         </ul>
-      </section>
-
-      <section
-        id="portfolio"
-        className="portfolio-valuation-panel"
-        aria-labelledby="portfolio-valuation"
-        data-testid="portfolio-valuation"
-      >
-        <div>
-          <h2 id="portfolio-valuation">{t("valuation.heading")}</h2>
-          <p>{t("valuation.intro")}</p>
-        </div>
-
-        <dl className="portfolio-valuation-grid">
-          <div className="portfolio-valuation-total">
-            <dt>{t("valuation.total")}</dt>
-            <dd>
-              {portfolioValuation.totalPortfolioValueCny === undefined
-                ? t("common.unavailable")
-                : cny.format(portfolioValuation.totalPortfolioValueCny)}
-            </dd>
-            <small>{t("valuation.totalHint")}</small>
-          </div>
-          <div>
-            <dt>{t("valuation.totalCash")}</dt>
-            <dd>
-              {portfolioValuation.totalCashValueCny === undefined
-                ? t("common.unavailable")
-                : cny.format(portfolioValuation.totalCashValueCny)}
-            </dd>
-            <small>{t("valuation.totalCashHint")}</small>
-          </div>
-          <div>
-            <dt>{t("valuation.securities")}</dt>
-            <dd>
-              {portfolioValuation.totalSecuritiesMarketValueUsd === undefined
-                ? t("valuation.covered", { amount: usd.format(portfolioValuation.coveredSecuritiesMarketValueUsd) })
-                : usd.format(
-                    portfolioValuation.totalSecuritiesMarketValueUsd,
-                  )}
-            </dd>
-            <small>
-              {t("valuation.positionsCovered", {
-                covered: holdingsValuation.coveredPositionCount,
-                total: holdingsValuation.totalPositionCount,
-              })}
-            </small>
-          </div>
-          <div>
-            <dt>{t("valuation.securitiesCny")}</dt>
-            <dd>
-              {portfolioValuation.totalSecuritiesMarketValueCny !== undefined
-                ? cny.format(portfolioValuation.totalSecuritiesMarketValueCny)
-                : portfolioValuation.coveredSecuritiesMarketValueCny !==
-                    undefined
-                  ? t("valuation.covered", { amount: cny.format(portfolioValuation.coveredSecuritiesMarketValueCny) })
-                  : t("common.unavailable")}
-            </dd>
-            <small>
-              {valuationFxRates.USD_CNY
-                ? t("valuation.usdCnyRate", { rate: fxRateNumber.format(valuationFxRates.USD_CNY.rate.rate) })
-                : t("valuation.usdCnyUnavailable")}
-            </small>
-          </div>
-          <OptionsValueTile valuation={optionsValuation} portfolioValuation={portfolioValuation} />
-          <div>
-            <dt>{t("valuation.closeDate")}</dt>
-            <dd>{securityQuoteDateRange}</dd>
-            <small>{t("valuation.closeDateHint")}</small>
-          </div>
-          <div>
-            <dt>{t("valuation.fxDate")}</dt>
-            <dd>
-              {valuationFxRates.USD_CNY?.rate.marketTimestamp.slice(0, 10) ??
-                t("common.unavailable")}
-            </dd>
-            <small>
-              {valuationFxRates.USD_CNY
-                ? tRef(describeFxStatus(valuationFxRates.USD_CNY))
-                : t("valuation.inputMissing")}
-            </small>
-          </div>
-        </dl>
-
-        {portfolioValuation.unavailableReasons.length > 0 && (
-          <p className="portfolio-valuation-warning" role="status">
-            {t("valuation.incomplete", {
-              reasons: portfolioValuation.unavailableReasons
-                .map((reason) => t(portfolioValuationReasonKey(reason)))
-                .join(t("common.reasonSeparator")),
-            })}
-          </p>
+        <h3>{t("cashHistory.heading")}</h3>
+        {usdCashHistory.length === 0 ? (
+          <p>{t("cashHistory.empty")}</p>
+        ) : (
+          <UsdCashHistoryTable transactions={usdCashHistory} formatUsd={(value) => usd.format(value)} />
         )}
-        {(staleSecurityQuoteCount > 0 ||
-          staleCashValuationCurrencies.length > 0) && (
-          <p className="portfolio-valuation-warning" role="status">
-            {t("valuation.stale", {
-              items: joinWithAnd([
-                ...(staleSecurityQuoteCount > 0
-                  ? [t("valuation.staleQuotes", { count: staleSecurityQuoteCount })]
-                  : []),
-                ...(staleCashValuationCurrencies.length > 0
-                  ? [t("valuation.staleFx", { currencies: joinWithAnd(staleCashValuationCurrencies) })]
-                  : []),
-              ]),
-            })}
-          </p>
-        )}
-      </section>
-
-      <section
-        className="cash-valuation-panel"
-        aria-labelledby="cash-valuation"
-      >
-        <div>
-          <h2 id="cash-valuation">{t("cashValuation.heading")}</h2>
-          <p>{t("cashValuation.intro")}</p>
-        </div>
-
-        <dl className="cash-valuation-grid">
-          <div>
-            <dt>{t("common.cnyCash")}</dt>
-            <dd>{cny.format(cashValuation.cnyCashValueCny)}</dd>
-            <small>{t("cashValuation.cnyHint")}</small>
-          </div>
-          <div>
-            <dt>{t("cashValuation.usdInCny")}</dt>
-            <dd>
-              {cashValuation.usdCashValueCny === undefined
-                ? t("common.unavailable")
-                : cny.format(cashValuation.usdCashValueCny)}
-            </dd>
-            <small>
-              {cashValuation.usdCashValueCny === undefined
-                ? t("valuation.usdCnyUnavailable")
-                : t("cashValuation.usdAtRate", { amount: usd.format(balances.usdCash) })}
-            </small>
-          </div>
-          <div>
-            <dt>{t("cashValuation.hkdInCny")}</dt>
-            <dd>
-              {cashValuation.hkdCashValueCny === undefined
-                ? t("common.unavailable")
-                : cny.format(cashValuation.hkdCashValueCny)}
-            </dd>
-            <small>
-              {cashValuation.hkdCashValueCny === undefined
-                ? t("cashValuation.hkdUnavailable")
-                : t("cashValuation.hkdAtRate", { amount: hkd.format(balances.hkdCash) })}
-            </small>
-          </div>
-          <div className="cash-valuation-total">
-            <dt>{t("valuation.totalCash")}</dt>
-            <dd>
-              {cashValuation.totalCashValueCny === undefined
-                ? t("common.unavailable")
-                : cny.format(cashValuation.totalCashValueCny)}
-            </dd>
-            <small>
-              {cashValuation.unavailableCurrencies.length > 0
-                ? t("cashValuation.missingRate", { currencies: joinWithAnd(cashValuation.unavailableCurrencies) })
-                : t("cashValuation.cashOnly")}
-            </small>
-          </div>
-        </dl>
-
-        {staleCashValuationCurrencies.length > 0 && (
-          <p className="cash-valuation-warning" role="status">
-            {t("cashValuation.stale", { currencies: joinWithAnd(staleCashValuationCurrencies) })}
-          </p>
-        )}
-      </section>
-
-      <section
-        id="market-data"
-        className="valuation-fx-panel page-section"
-        aria-labelledby="valuation-fx"
-      >
-        <div className="valuation-fx-heading">
-          <div>
-            <h2 id="valuation-fx">{t("fx.heading")}</h2>
-            <p>{t("fx.intro")}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => void refreshValuationFxRates(true)}
-            disabled={isValuationFxLoading}
-          >
-            {t(isValuationFxLoading ? "fx.refreshing" : "fx.refresh")}
-          </button>
-        </div>
-
-        {isValuationFxLoading &&
-          Object.keys(valuationFxRates).length === 0 && (
-            <p role="status">{t("fx.loading")}</p>
-          )}
-        {valuationFxErrors.length > 0 && (
-          <p className="valuation-fx-error" role="alert">
-            {valuationFxErrors.map(tRef).join(" ")}
-          </p>
-        )}
-
-        <div className="valuation-fx-grid">
-          {valuationFxRequests.map((item) => {
-            const resolution = valuationFxRates[item.key];
-
-            return (
-              <article
-                className="valuation-fx-card"
-                data-status={resolution?.status ?? "UNAVAILABLE"}
-                key={item.key}
-              >
-                <h3>{item.label}</h3>
-                {resolution ? (
-                  <>
-                    <p className="valuation-fx-rate">
-                      1 {resolution.rate.pair.baseCurrency} ={" "}
-                      {fxRateNumber.format(resolution.rate.rate)}{" "}
-                      {resolution.rate.pair.quoteCurrency}
-                    </p>
-                    <dl>
-                      <div>
-                        <dt>{t("common.status")}</dt>
-                        <dd>{tRef(describeFxStatus(resolution))}</dd>
-                      </div>
-                      <div>
-                        <dt>{t("fx.observationDate")}</dt>
-                        <dd>{resolution.rate.marketTimestamp.slice(0, 10)}</dd>
-                      </div>
-                      <div>
-                        <dt>{t("fx.fetched")}</dt>
-                        <dd>{fmt.dateTime(resolution.rate.fetchedAt)}</dd>
-                      </div>
-                      <div>
-                        <dt>{t("fx.dataService")}</dt>
-                        <dd>{tRef(providerNameRef(resolution.rate.provider))}</dd>
-                      </div>
-                    </dl>
-                    <details>
-                      <summary>{t("fx.sources")}</summary>
-                      <p>{resolution.rate.sourceInstitution}</p>
-                    </details>
-                    {resolution.refreshError && (
-                      <p className="valuation-fx-warning" role="status">
-                        {t("fx.refreshIssue", { message: providerErrorRef(resolution.refreshError) })}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p>{t("fx.rateUnavailable")}</p>
-                )}
-              </article>
-            );
-          })}
-        </div>
       </section>
 
       <section id="performance" className="page-section performance-panel">
         <div className="page-section-heading">
           <p className="section-eyebrow">{t("nav.performance")}</p>
           <h2>{t("performance.heading")}</h2>
-          <p>{t("performance.intro")}</p>
         </div>
 
-        <dl className="performance-summary-grid">
+        <div className="hero-card">
+          <p className="metric-label">{t("history.cumulative")}</p>
+          <p className="hero-metric">
+            {historyView.shown
+              ? percentage.format(historyView.shown.result.cumulativeReturn)
+              : t("common.unavailable")}
+          </p>
+          {historyView.shown && (
+            <p className="hero-caption">
+              {tNodes("history.twrSummary", {
+                return: <strong>{percentage.format(historyView.shown.result.cumulativeReturn)}</strong>,
+                start: historyView.shown.result.startDate,
+                end: historyView.shown.result.endDate,
+                count: historyView.shown.result.snapshotCount,
+              })}
+            </p>
+          )}
+        </div>
+
+        <dl className="performance-summary-grid mini-cards">
           <div>
             <dt>{t("performance.nav")}</dt>
             <dd>
@@ -3757,7 +3864,6 @@ export default function App() {
 
         <div className="performance-usd-twr">
           <h3>{t("history.heading")}</h3>
-          <p>{t("history.intro")}</p>
           <div className="performance-history-actions">
             <button
               type="button"
@@ -3817,14 +3923,6 @@ export default function App() {
                   showContributions={coverage.startsAtFirstDate}
                 />
                 <h4>{t("history.twrHeading")}</h4>
-                <p className="performance-usd-twr-result">
-                  {tNodes("history.twrSummary", {
-                    return: <strong>{percentage.format(result.cumulativeReturn)}</strong>,
-                    start: result.startDate,
-                    end: result.endDate,
-                    count: result.snapshotCount,
-                  })}
-                </p>
                 <UsdTwrChart
                   points={result.points}
                   benchmarks={result.benchmarks.flatMap((benchmark) =>
@@ -3833,6 +3931,10 @@ export default function App() {
                       : [],
                   )}
                 />
+                <details className="disclosure">
+                <summary>{t("disclosure.performance")}</summary>
+                <p>{t("performance.intro")}</p>
+                <p>{t("history.intro")}</p>
                 <h4>{t("history.benchmarksHeading")}</h4>
                 <p>{t("history.benchmarksIntro")}</p>
                 <dl className="performance-benchmarks">
@@ -3860,6 +3962,20 @@ export default function App() {
                     </div>
                   ))}
                 </dl>
+                <div className="performance-ledger-results">
+                  <h3>{t("performance.supporting")}</h3>
+                  <dl>
+                    <div>
+                      <dt>{t("common.realizedPnl")}</dt>
+                      <dd>{usd.format(balances.realizedPnlUsd)}</dd>
+                    </div>
+                    <div>
+                      <dt>{t("performance.feesAndExpenses")}</dt>
+                      <dd>{usd.format(balances.totalFeesUsd)}</dd>
+                    </div>
+                  </dl>
+                </div>
+                </details>
               </div>
             );
           })()}
@@ -3879,40 +3995,209 @@ export default function App() {
           )}
         </div>
 
-        <div className="performance-ledger-results">
-          <h3>{t("performance.supporting")}</h3>
-          <dl>
-            <div>
-              <dt>{t("common.realizedPnl")}</dt>
-              <dd>{usd.format(balances.realizedPnlUsd)}</dd>
+        {!historyView.shown && (
+          <details className="disclosure">
+            <summary>{t("disclosure.performance")}</summary>
+            <p>{t("performance.intro")}</p>
+            <p>{t("history.intro")}</p>
+            <div className="performance-ledger-results">
+              <h3>{t("performance.supporting")}</h3>
+              <dl>
+                <div>
+                  <dt>{t("common.realizedPnl")}</dt>
+                  <dd>{usd.format(balances.realizedPnlUsd)}</dd>
+                </div>
+                <div>
+                  <dt>{t("performance.feesAndExpenses")}</dt>
+                  <dd>{usd.format(balances.totalFeesUsd)}</dd>
+                </div>
+              </dl>
             </div>
-            <div>
-              <dt>{t("performance.feesAndExpenses")}</dt>
-              <dd>{usd.format(balances.totalFeesUsd)}</dd>
-            </div>
-          </dl>
+          </details>
+        )}
+      </section>
+
+      <section
+        id="market-data"
+        className="valuation-fx-panel page-section"
+        aria-labelledby="valuation-fx"
+      >
+        <div className="valuation-fx-heading">
+          <h2 id="valuation-fx">{t("fx.heading")}</h2>
+          <button
+            type="button"
+            className="icon-text-button"
+            onClick={() => void refreshValuationFxRates(true)}
+            disabled={isValuationFxLoading}
+          >
+            {t(isValuationFxLoading ? "fx.refreshing" : "fx.refresh")}
+          </button>
+        </div>
+        <details className="disclosure">
+          <summary>{t("disclosure.source")}</summary>
+          <p>{t("fx.intro")}</p>
+        </details>
+
+        {isValuationFxLoading &&
+          Object.keys(valuationFxRates).length === 0 && (
+            <p role="status">{t("fx.loading")}</p>
+          )}
+        {valuationFxErrors.length > 0 && (
+          <p className="valuation-fx-error" role="alert">
+            {valuationFxErrors.map(tRef).join(" ")}
+          </p>
+        )}
+
+        <div className="valuation-fx-grid">
+          {valuationFxRequests.map((item) => {
+            const resolution = valuationFxRates[item.key];
+
+            return (
+              <article
+                className="valuation-fx-card"
+                data-status={resolution?.status ?? "UNAVAILABLE"}
+                key={item.key}
+              >
+                <h3>{item.label}</h3>
+                {resolution ? (
+                  <>
+                    <p className="valuation-fx-rate">
+                      1 {resolution.rate.pair.baseCurrency} ={" "}
+                      {fxRateNumber.format(resolution.rate.rate)}{" "}
+                      {resolution.rate.pair.quoteCurrency}
+                    </p>
+                    <dl>
+                      <div>
+                        <dt>{t("common.status")}</dt>
+                        <dd>{tRef(describeFxStatus(resolution))}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("fx.observationDate")}</dt>
+                        <dd>{resolution.rate.marketTimestamp.slice(0, 10)}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("fx.fetched")}</dt>
+                        <dd>{fmt.dateTime(resolution.rate.fetchedAt)}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("fx.dataService")}</dt>
+                        <dd>{tRef(providerNameRef(resolution.rate.provider))}</dd>
+                      </div>
+                    </dl>
+                    <details>
+                      <summary>{t("fx.sources")}</summary>
+                      <p>{resolution.rate.sourceInstitution}</p>
+                    </details>
+                    {resolution.refreshError && (
+                      <p className="valuation-fx-warning" role="status">
+                        {t("fx.refreshIssue", { message: providerErrorRef(resolution.refreshError) })}
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p>{t("fx.rateUnavailable")}</p>
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>
 
-      <h2>{t("cashHistory.heading")}</h2>
-      {usdCashHistory.length === 0 ? (
-        <p>{t("cashHistory.empty")}</p>
-      ) : (
-        <UsdCashHistoryTable transactions={usdCashHistory} formatUsd={(value) => usd.format(value)} />
-      )}
+      <section id="settings" className="page-section settings-panel">
+        <p className="section-eyebrow">{t("nav.settings")}</p>
+        <h2>{t("nav.settings")}</h2>
+        <div className="settings-group">
+          <div className="settings-row">
+            <span className="settings-row-label">{t("language.heading")}</span>
+            <LanguageToggle className="language-toggle-settings" />
+          </div>
+        </div>
+        <p className="settings-footnote">{t("language.description")}</p>
+        <div className="settings-group">
+          <div className="settings-row">
+            <button type="button" onClick={exportLedgerBackup}>
+              {t("backup.export")}
+            </button>
+          </div>
+          <div className="settings-row">
+            <label>
+              {t("backup.import")}{" "}
+              <input
+                type="file"
+                accept="application/json,.json"
+                onChange={importLedgerBackup}
+              />
+            </label>
+          </div>
+        </div>
+        <p className="settings-footnote">{t("backup.intro")}</p>
+        <details className="settings-group">
+          <summary className="settings-row">{t("merge.heading")}</summary>
+          <div className="settings-body">
+        <p className="settings-footnote">
+          {tNodes("merge.intro", {
+            csvLink: (
+              <a href="https://github.com/xue-bowen/atlas-portfolio/blob/main/docs/CSV_IMPORT.md" target="_blank" rel="noreferrer">
+                {t("merge.csvLink")}
+              </a>
+            ),
+          })}
+        </p>
+        <label>
+          {t("merge.choose")}{" "}
+          <input
+            type="file"
+            accept="application/json,.json,text/csv,.csv"
+            disabled={!isPersonalLedger || ledgerLoadState.status !== "READY"}
+            onChange={previewBatchImport}
+          />
+        </label>
+        {ledgerMergeError && <p role="alert">{tRef(ledgerMergeError)}</p>}
+        {pendingLedgerMerge && (
+          <section aria-label={t("merge.preview")} className="transaction-impact-preview">
+            <h4>{t("merge.preview")}</h4>
+            <p>{pendingLedgerMerge.fileName}</p>
+            <dl>
+              <div><dt>{t("merge.newEvents")}</dt><dd>{pendingLedgerMerge.preview.added.length}</dd></div>
+              <div><dt>{t("merge.skipped")}</dt><dd>{pendingLedgerMerge.preview.skippedCount}</dd></div>
+              <div><dt>{t("merge.ledgerAfter")}</dt><dd>{t("merge.eventCount", { count: pendingLedgerMerge.preview.ledger.length })}</dd></div>
+              <div><dt>{t("merge.cnyAfter")}</dt><dd>{cny.format(batchImportBalances!.cnyCash)}</dd></div>
+              <div><dt>{t("merge.usdAfter")}</dt><dd>{usd.format(batchImportBalances!.usdCash)}</dd></div>
+            </dl>
+            {pendingLedgerMerge.ignoredProfileCount > 0 && (
+              <p>{t("merge.ignoredProfiles", { count: pendingLedgerMerge.ignoredProfileCount })}</p>
+            )}
+            {pendingLedgerMerge.preview.added.length > 0 && (
+              <ol>
+                {pendingLedgerMerge.preview.added.slice(0, 10).map((event) => (
+                  <li key={event.id}>{event.occurredAt} · {tRef(describeEvent(event))}</li>
+                ))}
+              </ol>
+            )}
+            {pendingLedgerMerge.preview.added.length > 10 && (
+              <p>{t("merge.firstTen")}</p>
+            )}
+            <button type="button" disabled={pendingLedgerMerge.preview.added.length === 0} onClick={() => void confirmBatchImport()}>
+              {t("merge.save")}
+            </button>{" "}
+            <button type="button" onClick={() => setPendingLedgerMerge(null)}>{t("merge.cancel")}</button>
+          </section>
+        )}
+          </div>
+        </details>
 
+      {securityProfileRegistry.status === "INVALID" && (
+        <p className="security-profile-warning" role="status">
+          {t("profiles.invalid", { error: securityProfileRegistry.errorRef })}
+        </p>
+      )}
       {isPersonalLedger && (
-        <section className="security-profile-panel" id="security-profiles">
-          <h2>{t("profiles.heading")}</h2>
-          <p>
+        <details className="settings-group" id="security-profiles">
+          <summary className="settings-row">{t("profiles.heading")}</summary>
+          <div className="settings-body security-profile-panel">
+          <p className="settings-footnote">
             {t("profiles.intro")}
           </p>
-
-          {securityProfileRegistry.status === "INVALID" && (
-            <p className="security-profile-warning">
-              {t("profiles.invalid", { error: securityProfileRegistry.errorRef })}
-            </p>
-          )}
 
           {historicalPositionSymbols.length === 0 ? (
             <p>{t("profiles.needsPurchase")}</p>
@@ -4018,253 +4303,20 @@ export default function App() {
               </form>
             </>
           )}
-        </section>
-      )}
-
-      <section className="holdings-valuation-panel">
-        <div className="holdings-valuation-heading">
-          <div>
-            <h2>{t("positions.heading")}</h2>
-            <p>
-              {t("positions.intro")}
-            </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void refreshHoldingsQuotes(true)}
-            disabled={Object.values(positionQuoteStates).some(
-              (state) => state.status === "LOADING",
-            )}
-          >
-            {t("positions.refresh")}
-          </button>
-        </div>
-
-        <div className="security-quote-source-card">
-          <h3>{t("positions.sourceHeading")}</h3>
-          <p>
-            {t("positions.source", {
-              source: t(yahooBridgeUrl ? "positions.sourceYahoo" : "positions.sourceEastmoney"),
-            })}
-          </p>
-          <p>{t("positions.splitsHint")}</p>
-        </div>
-
-        {balances.positions.length === 0 ? (
-          <p>{t("positions.none")}</p>
-        ) : (
-          <>
-            <dl className="holdings-valuation-summary">
-              <div>
-                <dt>{t("positions.coverage")}</dt>
-                <dd>
-                  {t("positions.coverageValue", {
-                    covered: holdingsValuation.coveredPositionCount,
-                    total: holdingsValuation.totalPositionCount,
-                  })}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("positions.coveredValue")}</dt>
-                <dd>{usd.format(holdingsValuation.coveredMarketValueUsd)}</dd>
-              </div>
-              <div>
-                <dt>{t("positions.totalValue")}</dt>
-                <dd>
-                  {holdingsValuation.totalMarketValueUsd === undefined
-                    ? t("positions.totalUnavailable")
-                    : usd.format(holdingsValuation.totalMarketValueUsd)}
-                </dd>
-              </div>
-            </dl>
-
-            <div className="holdings-valuation-table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{t("common.symbol")}</th>
-                    <th>{t("common.shares")}</th>
-                    <th>{t("common.averageCost")}</th>
-                    <th>{t("positions.lastQuote")}</th>
-                    <th>{t("positions.marketValue")}</th>
-                    <th>{t("common.unrealizedPnl")}</th>
-                    <th>{t("common.status")}</th>
-                    <th>{t("positions.marketChart")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {holdingsValuation.positions.map((position) => {
-                    const quoteState = positionQuoteStates[position.symbol];
-                    const tradingViewUrl = position.security
-                      ? createTradingViewSymbolUrl(position.security)
-                      : undefined;
-                    const statusText =
-                      position.status === "MISSING_SECURITY_IDENTIFIER"
-                        ? t("positions.profileRequired")
-                        : quoteState?.status === "LOADING"
-                          ? t("positions.loadingQuote")
-                          : quoteState?.status === "ERROR"
-                            ? tRef(quoteState.error)
-                            : position.status === "VALUED" &&
-                                quoteState?.status === "RESOLVED"
-                              ? tRef(describeSecurityQuoteStatus(
-                                  quoteState.resolution,
-                                )) +
-                                ` · ${tRef(providerNameRef(quoteState.resolution.quote.provider))}`
-                              : t("positions.quoteUnavailable");
-
-                    return (
-                      <tr
-                        key={position.symbol}
-                        data-testid={`holding-valuation-${position.symbol}`}
-                      >
-                        <td>{position.symbol}</td>
-                        <td>{position.quantity}</td>
-                        <td>{usd.format(position.averageCostUsd)}</td>
-                        <td>
-                          {position.status === "VALUED"
-                            ? `${usd.format(position.quote.price)} · ${position.quote.marketTimestamp.slice(0, 10)}`
-                            : "—"}
-                        </td>
-                        <td>
-                          {position.status === "VALUED"
-                            ? usd.format(position.marketValueUsd)
-                            : "—"}
-                        </td>
-                        <td>
-                          {position.status === "VALUED"
-                            ? usd.format(position.unrealizedPnlUsd)
-                            : "—"}
-                        </td>
-                        <td>{statusText}</td>
-                        <td>
-                          {tradingViewUrl ? (
-                            <a
-                              href={tradingViewUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={t("positions.viewSymbolOnTradingView", { symbol: position.symbol })}
-                            >
-                              {t("positions.viewOnTradingView")}
-                            </a>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-
-      <OptionPositionsPanel
-        valuation={optionsValuation}
-        valuationDate={currentLocalDate()}
-        marks={optionMarks.marks}
-        marksError={optionMarks.error}
-        onSaveMark={optionMarks.saveMark}
-        onDeleteMark={optionMarks.deleteMark}
-      />
-
-      <section className="ledger-section" aria-labelledby="ledger-heading">
-        <h2 id="ledger-heading">
-          {t(isPersonalLedger ? "ledger.personalHeading" : "ledger.demoHeading")}
-        </h2>
-        {ledger.length === 0 ? (
-          <p>{t("ledger.empty")}</p>
-        ) : (
-          <LedgerEventList
-            events={ledger}
-            describe={(event) => tRef(describeEvent(event))}
-            selectable={isPersonalLedger}
-            selectedEventId={selectedLedgerEventId}
-            onSelect={(eventId) => {
-              setEditingEventId(null);
-              setSelectedLedgerEventId(eventId);
-            }}
-          />
-        )}
-
-        {isPersonalLedger && selectedLedgerEvent && (
-          <aside
-            className="transaction-detail-panel"
-            aria-labelledby="transaction-detail-heading"
-          >
-            <div className="transaction-detail-heading">
-              <div>
-                <p className="section-eyebrow">{t("ledger.detail")}</p>
-                <h3 id="transaction-detail-heading">
-                  {tRef(describeEvent(selectedLedgerEvent))}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingEventId(null);
-                  setSelectedLedgerEventId(null);
-                }}
-              >
-                {t("common.close")}
-              </button>
-            </div>
-            <dl>
-              <div>
-                <dt>{t("common.date")}</dt>
-                <dd>{selectedLedgerEvent.occurredAt}</dd>
-              </div>
-              <div>
-                <dt>{t("common.type")}</dt>
-                <dd>{t(`eventType.${selectedLedgerEvent.type}`)}</dd>
-              </div>
-              <div>
-                <dt>{t("common.account")}</dt>
-                <dd>{selectedLedgerEvent.accountId}</dd>
-              </div>
-              <div>
-                <dt>{t("common.note")}</dt>
-                <dd>{selectedLedgerEvent.note || "—"}</dd>
-              </div>
-            </dl>
-            {editingEventId === selectedLedgerEvent.id ? (
-              <TransactionEditor
-                key={selectedLedgerEvent.id}
-                event={selectedLedgerEvent}
-                ledger={ledger}
-                onSave={saveEditedLedgerEvent}
-                onCancel={() => setEditingEventId(null)}
-              />
-            ) : (
-              <>
-                <p>{t("ledger.editHint")}</p>
-                <div className="transaction-edit-actions">
-                  <button
-                    type="button"
-                    onClick={() => setEditingEventId(selectedLedgerEvent.id)}
-                  >
-                    {t("ledger.edit")}
-                  </button>
-                  <button
-                    className="danger-button"
-                    type="button"
-                    onClick={deleteSelectedLedgerEvent}
-                  >
-                    {t("ledger.delete")}
-                  </button>
-                </div>
-              </>
-            )}
-          </aside>
-        )}
+        </details>
+      )}
       </section>
 
         <nav className="mobile-bottom-nav" aria-label={t("nav.mobile")}>
-          <NavLinks ids={["dashboard", "portfolio", "transactions", "cash"]} />
+          <NavLinks activeId={activeSection} ids={["dashboard", "portfolio", "transactions", "cash"]} />
           <button
             type="button"
+            className={
+              activeSection === "performance" || activeSection === "market-data" || activeSection === "settings"
+                ? "nav-current"
+                : undefined
+            }
             aria-expanded={isMoreNavigationOpen}
             aria-controls="mobile-more-navigation"
             onClick={() => setIsMoreNavigationOpen((isOpen) => !isOpen)}
@@ -4274,6 +4326,7 @@ export default function App() {
           {isMoreNavigationOpen && (
             <div id="mobile-more-navigation" className="mobile-more-navigation">
               <NavLinks
+                activeId={activeSection}
                 ids={["performance", "market-data", "settings"]}
                 onNavigate={() => setIsMoreNavigationOpen(false)}
               />
