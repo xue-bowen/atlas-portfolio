@@ -64,6 +64,7 @@ import {
 import { calculateUsdCashHistory } from "./domain/calculateUsdCashHistory";
 import {
   calculateHoldingsValuation,
+  type HoldingsValuationPosition,
   type PositionSecurityMapping,
 } from "./domain/calculateHoldingsValuation";
 import {
@@ -80,6 +81,8 @@ import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
 import { useActiveSection } from "./components/useActiveSection";
 import { describeEvent } from "./components/describeEvent";
+import { signedClassName, signedMoney, signedRatio } from "./components/signedAmount";
+import type { I18n } from "./i18n/i18nContext";
 import type { MessageKey } from "./i18n/messages";
 import { messageRef, type MessageRef } from "./i18n/translate";
 import { failureRef, providerErrorRef, providerNameRef } from "./i18n/errorMessage";
@@ -123,6 +126,10 @@ const percentage = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
+
+function signedPercent(ratio: number) {
+  return signedRatio((value) => percentage.format(value), ratio);
+}
 
 type ValuationFxKey = "USD_CNY" | "HKD_CNY";
 
@@ -307,6 +314,31 @@ function describeSecurityQuoteStatus(
   return resolution.refreshError
     ? messageRef("dataStatus.refreshUnavailable", { status })
     : status;
+}
+
+/** A row chip only when the quote is stale or missing. Fresh quotes stay quiet. */
+function holdingQuoteAlert(
+  position: HoldingsValuationPosition,
+  quoteState: PositionQuoteState | undefined,
+  t: I18n["t"],
+  tRef: I18n["tRef"],
+): { status: "stale" | "missing"; label: string } | null {
+  if (position.status === "VALUED") {
+    if (quoteState?.status === "RESOLVED" && quoteState.resolution.status === "CACHE_STALE") {
+      return { status: "stale", label: tRef(describeSecurityQuoteStatus(quoteState.resolution)) };
+    }
+    return null;
+  }
+  if (position.status === "MISSING_SECURITY_IDENTIFIER") {
+    return { status: "missing", label: t("positions.profileRequired") };
+  }
+  if (quoteState?.status === "LOADING") {
+    return { status: "missing", label: t("positions.loadingQuote") };
+  }
+  if (quoteState?.status === "ERROR") {
+    return { status: "missing", label: tRef(quoteState.error) };
+  }
+  return { status: "missing", label: t("positions.quoteUnavailable") };
 }
 
 function createLedgerEventId(prefix: string): string {
@@ -689,6 +721,41 @@ export default function App() {
       : securityQuoteDates[0] === securityQuoteDates.at(-1)
         ? securityQuoteDates[0]
         : t("common.dateRange", { start: securityQuoteDates[0], end: securityQuoteDates.at(-1) ?? "" });
+  const holdingsCoverageText =
+    balances.positions.length === 0
+      ? null
+      : securityQuoteDates.length === 0
+        ? t("positions.priced", {
+            covered: holdingsValuation.coveredPositionCount,
+            total: holdingsValuation.totalPositionCount,
+          })
+        : t("positions.pricedOn", {
+            covered: holdingsValuation.coveredPositionCount,
+            total: holdingsValuation.totalPositionCount,
+            date: securityQuoteDateRange,
+          });
+  const holdingsQuoteResolutions = holdingsValuation.positions.flatMap((position) => {
+    const state = positionQuoteStates[position.symbol];
+    return state?.status === "RESOLVED" ? [state.resolution] : [];
+  });
+  const holdingsQuoteProviders = holdingsQuoteResolutions.reduce<string[]>((names, resolution) => {
+    const name = tRef(providerNameRef(resolution.quote.provider));
+    return names.includes(name) ? names : [...names, name];
+  }, []);
+  const holdingsQuoteStatuses = holdingsQuoteResolutions.reduce<string[]>((labels, resolution) => {
+    const label = tRef(describeSecurityQuoteStatus(resolution));
+    return labels.includes(label) ? labels : [...labels, label];
+  }, []);
+  const holdingsQuoteFooter =
+    holdingsQuoteProviders.length === 0
+      ? null
+      : holdingsQuoteStatuses.length === 1
+        ? `${holdingsQuoteStatuses[0]} · ${joinWithAnd(holdingsQuoteProviders)}`
+        : t("positions.quoteSources", { providers: joinWithAnd(holdingsQuoteProviders) });
+  const shownHistory = historyView.shown;
+  const cumulativeReturnSigned = shownHistory
+    ? signedPercent(shownHistory.result.cumulativeReturn)
+    : null;
   const staleSecurityQuoteCount = Object.values(positionQuoteStates).filter(
     (state) =>
       state.status === "RESOLVED" &&
@@ -1852,6 +1919,11 @@ export default function App() {
     <main className="app-shell">
       <aside className="desktop-sidebar" aria-label={t("nav.primary")}>
         <a className="sidebar-brand" href="#dashboard">
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32">
+            <rect width="32" height="32" rx="9" fill="var(--accent)" />
+            <path d="M6 24 15 7h2l9 17h-5L16 14l-5 10Z" fill="var(--on-accent)" />
+            <circle cx="16" cy="22" r="2" fill="var(--on-accent)" />
+          </svg>
           {t("app.name")}
         </a>
         <button
@@ -1880,8 +1952,7 @@ export default function App() {
 
       <div className="app-content">
         <header id="dashboard" className="dashboard-header page-section">
-          <p className="section-eyebrow">{t("nav.dashboard")}</p>
-          <h1>{t("app.name")}</h1>
+          <h1>{t("nav.dashboard")}</h1>
           <p>
             {t(isPersonalLedger ? "dashboard.personalLedger" : "dashboard.demoLedger")}
           </p>
@@ -1893,9 +1964,6 @@ export default function App() {
         aria-labelledby="portfolio-valuation"
         data-testid="portfolio-valuation"
       >
-        <p className="section-eyebrow">{t("nav.portfolio")}</p>
-        <h2 id="portfolio-valuation">{t("valuation.heading")}</h2>
-
         {portfolioValuation.unavailableReasons.length > 0 && (
           <p className="portfolio-valuation-warning" role="status">
             {t("valuation.incomplete", {
@@ -1927,7 +1995,7 @@ export default function App() {
         )}
 
         <div className="hero-card">
-          <p className="metric-label">{t("valuation.total")}</p>
+          <h2 id="portfolio-valuation" className="metric-label">{t("valuation.heading")}</h2>
           <p className="hero-metric">
             {portfolioValuation.totalPortfolioValueCny === undefined
               ? t("common.unavailable")
@@ -1954,12 +2022,6 @@ export default function App() {
                     portfolioValuation.totalSecuritiesMarketValueUsd,
                   )}
             </dd>
-            <small>
-              {t("valuation.positionsCovered", {
-                covered: holdingsValuation.coveredPositionCount,
-                total: holdingsValuation.totalPositionCount,
-              })}
-            </small>
           </div>
           <div>
             <dt>{t("valuation.securitiesCny")}</dt>
@@ -1984,6 +2046,7 @@ export default function App() {
         <div className="holdings-valuation-heading">
           <div>
             <h2>{t("positions.heading")}</h2>
+            {holdingsCoverageText && <p className="holdings-coverage">{holdingsCoverageText}</p>}
           </div>
           <button
             type="button"
@@ -2001,53 +2064,33 @@ export default function App() {
           <p>{t("positions.none")}</p>
         ) : (
           <>
-            <dl className="holdings-valuation-summary">
-              <div>
-                <dt>{t("positions.coverage")}</dt>
-                <dd>
-                  {t("positions.coverageValue", {
-                    covered: holdingsValuation.coveredPositionCount,
-                    total: holdingsValuation.totalPositionCount,
-                  })}
-                </dd>
-              </div>
-              <div>
-                <dt>{t("positions.coveredValue")}</dt>
-                <dd>{usd.format(holdingsValuation.coveredMarketValueUsd)}</dd>
-              </div>
-              <div>
-                <dt>{t("positions.totalValue")}</dt>
-                <dd>
-                  {holdingsValuation.totalMarketValueUsd === undefined
-                    ? t("positions.totalUnavailable")
-                    : usd.format(holdingsValuation.totalMarketValueUsd)}
-                </dd>
-              </div>
-            </dl>
-
             <ul className="holdings-list">
                   {holdingsValuation.positions.map((position) => {
                     const quoteState = positionQuoteStates[position.symbol];
                     const tradingViewUrl = position.security
                       ? createTradingViewSymbolUrl(position.security)
                       : undefined;
-                    const statusText =
-                      position.status === "MISSING_SECURITY_IDENTIFIER"
-                        ? t("positions.profileRequired")
-                        : quoteState?.status === "LOADING"
-                          ? t("positions.loadingQuote")
-                          : quoteState?.status === "ERROR"
-                            ? tRef(quoteState.error)
-                            : position.status === "VALUED" &&
-                                quoteState?.status === "RESOLVED"
-                              ? tRef(describeSecurityQuoteStatus(
-                                  quoteState.resolution,
-                                )) +
-                                ` · ${tRef(providerNameRef(quoteState.resolution.quote.provider))}`
-                              : t("positions.quoteUnavailable");
-                    const quoteText = position.status === "VALUED"
-                      ? `${usd.format(position.quote.price)} · ${position.quote.marketTimestamp.slice(0, 10)}`
-                      : "—";
+                    const alert = holdingQuoteAlert(position, quoteState, t, tRef);
+                    const pnl = position.status === "VALUED"
+                      ? signedMoney((value) => usd.format(value), position.unrealizedPnlUsd)
+                      : null;
+                    const pnlPercent = position.status === "VALUED" && position.costUsd > 0
+                      ? signedPercent(position.unrealizedPnlUsd / position.costUsd)
+                      : null;
+                    const pnlText = pnl ? (pnlPercent ? `${pnl.text} · ${pnlPercent.text}` : pnl.text) : "—";
+                    const ticker = tradingViewUrl ? (
+                      <a
+                        className="holding-ticker"
+                        href={tradingViewUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={t("positions.viewSymbolOnTradingView", { symbol: position.symbol })}
+                      >
+                        {position.symbol}
+                      </a>
+                    ) : (
+                      <span className="holding-ticker">{position.symbol}</span>
+                    );
 
                     return (
                       <li
@@ -2055,47 +2098,44 @@ export default function App() {
                         className="holding-row"
                         data-testid={`holding-valuation-${position.symbol}`}
                       >
-                        <span className="holding-symbol" aria-hidden="true">{position.symbol.slice(0, 4)}</span>
-                        <span className="ledger-row-copy">
-                          <span className="ledger-row-title">{position.symbol}</span>
-                          <span className="ledger-row-sub">
-                            {t("common.shares")} {position.quantity}
-                            {" · "}
-                            {t("common.averageCost")} {usd.format(position.averageCostUsd)}
-                            {" · "}
-                            {t("positions.lastQuote")} {quoteText}
+                        <div className="holding-line">
+                          <span className="holding-identity">
+                            {ticker}
+                            {alert && (
+                              <span className="holding-status-chip">
+                                <span className="status-dot" data-status={alert.status} aria-hidden="true" />
+                                {alert.label}
+                              </span>
+                            )}
                           </span>
-                          <span className="ledger-row-sub">
-                            <span className="status-dot" data-status={position.status === "VALUED" ? "ok" : "missing"} aria-hidden="true" />
-                            {statusText}
-                            {tradingViewUrl ? (
-                              <>
-                                {" · "}
-                                <a
-                                  href={tradingViewUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={t("positions.viewSymbolOnTradingView", { symbol: position.symbol })}
-                                >
-                                  {t("positions.viewOnTradingView")}
-                                </a>
-                              </>
-                            ) : null}
-                          </span>
-                        </span>
-                        <span className="holding-figures">
-                          <span className="ledger-row-amount">
+                          <span className="holding-market">
                             {position.status === "VALUED" ? usd.format(position.marketValueUsd) : "—"}
                           </span>
-                          <span className="ledger-row-sub">
-                            {t("common.unrealizedPnl")}{" "}
-                            {position.status === "VALUED" ? usd.format(position.unrealizedPnlUsd) : "—"}
+                        </div>
+                        <div className="holding-line">
+                          <span className="holding-sub">
+                            {t("positions.rowDetail", {
+                              quantity: position.quantity,
+                              cost: usd.format(position.averageCostUsd),
+                            })}
                           </span>
-                        </span>
+                          <span
+                            className={pnl ? `holding-pnl ${signedClassName(pnl.tone)}` : "holding-pnl signed-flat"}
+                            aria-label={pnl
+                              ? t(pnlPercent ? "positions.pnlLabelPercent" : "positions.pnlLabel", {
+                                  amount: pnl.text,
+                                  percent: pnlPercent?.text ?? "",
+                                })
+                              : undefined}
+                          >
+                            {pnlText}
+                          </span>
+                        </div>
                       </li>
                     );
                   })}
             </ul>
+            {holdingsQuoteFooter && <p className="holdings-quote-footer">{holdingsQuoteFooter}</p>}
           </>
         )}
         </div>
@@ -2133,6 +2173,22 @@ export default function App() {
               </small>
             </div>
           </dl>
+          {holdingsValuation.valuedPositions.length > 0 && (
+            <>
+              <h3>{t("positions.lastQuote")}</h3>
+              <ul className="holdings-quote-notes">
+                {holdingsValuation.valuedPositions.map((position) => (
+                  <li key={position.symbol}>
+                    {position.symbol}
+                    {" · "}
+                    {usd.format(position.quote.price)}
+                    {" · "}
+                    {position.quote.marketTimestamp.slice(0, 10)}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           <div className="cash-valuation-panel">
             <h3 id="cash-valuation">{t("cashValuation.heading")}</h3>
             <p>{t("cashValuation.intro")}</p>
@@ -3771,16 +3827,16 @@ export default function App() {
         </div>
 
         <div className="hero-card">
-          <p className="metric-label">{t("history.cumulative")}</p>
-          <p className="hero-metric">
-            {historyView.shown
-              ? percentage.format(historyView.shown.result.cumulativeReturn)
+          <p className="metric-label">{t("history.cumulative")} · {t("history.twrHeading")}</p>
+          <p className={cumulativeReturnSigned ? `hero-metric ${signedClassName(cumulativeReturnSigned.tone)}` : "hero-metric"}>
+            {cumulativeReturnSigned
+              ? cumulativeReturnSigned.text
               : t("common.unavailable")}
           </p>
-          {historyView.shown && (
+          {historyView.shown && cumulativeReturnSigned && (
             <p className="hero-caption">
               {tNodes("history.twrSummary", {
-                return: <strong>{percentage.format(historyView.shown.result.cumulativeReturn)}</strong>,
+                return: <strong className={signedClassName(cumulativeReturnSigned.tone)}>{cumulativeReturnSigned.text}</strong>,
                 start: historyView.shown.result.startDate,
                 end: historyView.shown.result.endDate,
                 count: historyView.shown.result.snapshotCount,
@@ -3788,60 +3844,6 @@ export default function App() {
             </p>
           )}
         </div>
-
-        <dl className="performance-summary-grid mini-cards">
-          <div>
-            <dt>{t("performance.nav")}</dt>
-            <dd>
-              {currentCnyPerformance.navCny === undefined
-                ? t("common.unavailable")
-                : cny.format(currentCnyPerformance.navCny)}
-            </dd>
-            <small>{t("performance.navHint")}</small>
-          </div>
-          <div>
-            <dt>{t("performance.netContributions")}</dt>
-            <dd>
-              {currentCnyPerformance.cumulativeNetContributionsCny === undefined
-                ? isInKindContributionValueLoading
-                  ? t("common.loading")
-                  : t("common.unavailable")
-                : cny.format(
-                    currentCnyPerformance.cumulativeNetContributionsCny,
-                  )}
-            </dd>
-            <small>
-              {t("performance.contributionsBreakdown", {
-                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
-                inKind:
-                  currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
-                    ? t("performance.pending")
-                    : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
-                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
-              })}
-            </small>
-          </div>
-          <div>
-            <dt>{t("performance.totalPnl")}</dt>
-            <dd>
-              {currentCnyPerformance.totalPnlCny === undefined
-                ? t("common.unavailable")
-                : cny.format(currentCnyPerformance.totalPnlCny)}
-            </dd>
-            <small>{t("performance.totalPnlHint")}</small>
-          </div>
-          <div>
-            <dt>{t("performance.xirr")}</dt>
-            <dd>
-              {currentCnyPerformance.xirrAnnualRate === undefined
-                ? t("common.unavailable")
-                : percentage.format(currentCnyPerformance.xirrAnnualRate)}
-            </dd>
-            <small>
-              {t("performance.xirrHint", { date: currentCnyPerformance.asOfDate })}
-            </small>
-          </div>
-        </dl>
 
         {currentCnyPerformance.unavailableReasons.length > 0 && (
           <div className="performance-unavailable" role="status">
@@ -3943,7 +3945,9 @@ export default function App() {
                       <dt>{benchmark.symbol}</dt>
                       {benchmark.status === "READY" ? (
                         <dd>
-                          <strong>{percentage.format(benchmark.adjustedReturn)}</strong>
+                          <strong className={signedClassName(signedPercent(benchmark.adjustedReturn).tone)}>
+                            {signedPercent(benchmark.adjustedReturn).text}
+                          </strong>
                           <span>
                             {t("history.benchmarkCloses", {
                               start: benchmark.startCloseDate,
@@ -3994,6 +3998,60 @@ export default function App() {
             </div>
           )}
         </div>
+
+        <dl className="performance-summary-grid mini-cards">
+          <div>
+            <dt>{t("performance.nav")}</dt>
+            <dd>
+              {currentCnyPerformance.navCny === undefined
+                ? t("common.unavailable")
+                : cny.format(currentCnyPerformance.navCny)}
+            </dd>
+            <small>{t("performance.navHint")}</small>
+          </div>
+          <div>
+            <dt>{t("performance.netContributions")}</dt>
+            <dd>
+              {currentCnyPerformance.cumulativeNetContributionsCny === undefined
+                ? isInKindContributionValueLoading
+                  ? t("common.loading")
+                  : t("common.unavailable")
+                : cny.format(
+                    currentCnyPerformance.cumulativeNetContributionsCny,
+                  )}
+            </dd>
+            <small>
+              {t("performance.contributionsBreakdown", {
+                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
+                inKind:
+                  currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
+                    ? t("performance.pending")
+                    : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
+                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
+              })}
+            </small>
+          </div>
+          <div>
+            <dt>{t("performance.totalPnl")}</dt>
+            <dd>
+              {currentCnyPerformance.totalPnlCny === undefined
+                ? t("common.unavailable")
+                : cny.format(currentCnyPerformance.totalPnlCny)}
+            </dd>
+            <small>{t("performance.totalPnlHint")}</small>
+          </div>
+          <div>
+            <dt>{t("performance.xirr")}</dt>
+            <dd className={currentCnyPerformance.xirrAnnualRate === undefined ? undefined : signedClassName(signedPercent(currentCnyPerformance.xirrAnnualRate).tone)}>
+              {currentCnyPerformance.xirrAnnualRate === undefined
+                ? t("common.unavailable")
+                : signedPercent(currentCnyPerformance.xirrAnnualRate).text}
+            </dd>
+            <small>
+              {t("performance.xirrHint", { date: currentCnyPerformance.asOfDate })}
+            </small>
+          </div>
+        </dl>
 
         {!historyView.shown && (
           <details className="disclosure">

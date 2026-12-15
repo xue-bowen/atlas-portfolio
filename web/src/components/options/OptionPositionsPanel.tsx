@@ -8,6 +8,7 @@ import { isCalendarDate } from "../../domain/marketData";
 import { intrinsicValuePerShare } from "../../domain/options/optionContract";
 import type { OptionMark } from "../../domain/options/optionMarks";
 import { useI18n } from "../../i18n/useI18n";
+import { signedClassName, signedTone } from "../signedAmount";
 import { contractText, coverageText, errorText, markSourceText, signedUsd } from "./optionText";
 
 interface Props {
@@ -57,7 +58,7 @@ export function OptionPositionsPanel({ valuation, valuationDate, marks, marksErr
         </div>
         <div>
           <dt>{t("options.table.totalUnrealized")}</dt>
-          <dd>{signedUsd(i18n, valuation.unrealizedPnlUsd)}</dd>
+          <dd className={signedClassName(signedTone(valuation.unrealizedPnlUsd, 1e-9))}>{signedUsd(i18n, valuation.unrealizedPnlUsd)}</dd>
         </div>
       </dl>
 
@@ -177,7 +178,7 @@ function OptionCard({
           <span className={position.valueUsd !== undefined && position.valueUsd < 0 ? "ledger-row-amount option-negative" : "ledger-row-amount"}>
             {position.valueUsd === undefined ? t("options.table.unavailable") : signedUsd(i18n, position.valueUsd)}
           </span>
-          <span className="ledger-row-sub">
+          <span className={position.unrealizedPnlUsd === undefined ? "ledger-row-sub" : `ledger-row-sub ${signedClassName(signedTone(position.unrealizedPnlUsd, 1e-9))}`}>
             {position.unrealizedPnlUsd === undefined ? "—" : signedUsd(i18n, position.unrealizedPnlUsd)}
           </span>
         </div>
@@ -241,7 +242,9 @@ function OptionRow({
         <td className={position.valueUsd !== undefined && position.valueUsd < 0 ? "option-negative" : undefined}>
           {position.valueUsd === undefined ? t("options.table.unavailable") : signedUsd(i18n, position.valueUsd)}
         </td>
-        <td>{position.unrealizedPnlUsd === undefined ? "—" : signedUsd(i18n, position.unrealizedPnlUsd)}</td>
+        <td className={position.unrealizedPnlUsd === undefined ? undefined : signedClassName(signedTone(position.unrealizedPnlUsd, 1e-9))}>
+          {position.unrealizedPnlUsd === undefined ? "—" : signedUsd(i18n, position.unrealizedPnlUsd)}
+        </td>
         <td>
           {position.underlyingPrice === undefined ? (
             <small>{t("options.table.noUnderlyingPrice")}</small>
