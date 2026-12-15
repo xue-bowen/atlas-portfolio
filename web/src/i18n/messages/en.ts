@@ -141,7 +141,7 @@ export const en = {
     usd: "USD cash: {amount}",
   },
   valuation: {
-    heading: "Total portfolio value in CNY",
+    heading: "Total value · CNY",
     intro:
       "Cash plus the latest covered securities value, translated with the displayed valuation FX rate. This read-only estimate never changes ledger cash, positions, costs, or transaction FX rates.",
     total: "Total portfolio value",
@@ -531,6 +531,12 @@ export const en = {
     quoteUnavailable: "Quote unavailable",
     viewOnTradingView: "View on TradingView",
     viewSymbolOnTradingView: "View {symbol} on TradingView",
+    priced: "{covered}/{total} priced",
+    pricedOn: "{covered}/{total} priced · {date}",
+    rowDetail: "{quantity} · avg {cost}",
+    pnlLabel: "Unrealized P&L {amount}",
+    pnlLabelPercent: "Unrealized P&L {amount} · {percent}",
+    quoteSources: "Closing prices · {providers}",
   },
   status: {
     profileIncomplete: "Choose a historical position and enter its market-data symbol and exchange.",

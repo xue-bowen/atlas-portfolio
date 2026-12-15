@@ -1517,7 +1517,7 @@ a[href="#settings"] {
 }
 
 .ledger-row-amount-out {
-  color: var(--ink);
+  color: var(--loss);
 }
 
 .ledger-month-heading {
@@ -1946,6 +1946,130 @@ a[href="#settings"] {
 @media (max-width: 359px) {
   .mini-cards { grid-template-columns: 1fr; }
 }
+/* Signed figures. Color is only --gain/--loss, so swapping those two tokens flips the convention. */
+.signed-gain,
+.hero-metric.signed-gain,
+.ledger-row-sub.signed-gain,
+.holdings-valuation-summary dd.signed-gain,
+.mini-cards dd.signed-gain,
+.holding-pnl.signed-gain {
+  color: var(--gain);
+}
+
+.signed-loss,
+.hero-metric.signed-loss,
+.ledger-row-sub.signed-loss,
+.holdings-valuation-summary dd.signed-loss,
+.mini-cards dd.signed-loss,
+.holding-pnl.signed-loss {
+  color: var(--loss);
+}
+
+.signed-flat,
+.hero-metric.signed-flat,
+.holding-pnl.signed-flat {
+  color: var(--ink);
+}
+
+.holdings-coverage,
+.holdings-quote-footer,
+.holdings-quote-notes {
+  margin: 2px 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sub);
+  line-height: 1.45;
+}
+
+.holdings-quote-footer {
+  margin-top: 10px;
+  font-size: var(--fs-caption);
+}
+
+.holdings-quote-notes {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.holding-row {
+  display: grid;
+  gap: 2px;
+  align-items: stretch;
+}
+
+.holding-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.holding-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.holding-ticker {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration-line: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 2px;
+}
+
+span.holding-ticker {
+  text-decoration: none;
+}
+
+.holding-market {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.holding-sub {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.holding-pnl {
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.holding-status-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.holding-status-chip .status-dot {
+  flex: 0 0 auto;
+  background: var(--warn);
+}
+
 @media (hover: hover) {
   .ledger-row:hover, .cash-history-table-wrap tbody tr:hover { background: var(--fill); }
 }

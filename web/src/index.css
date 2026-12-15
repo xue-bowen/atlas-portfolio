@@ -27,6 +27,7 @@
   --on-accent: #fff;
   --accent-soft: rgba(36, 87, 214, 0.1);
   --accent-line: rgba(36, 87, 214, 0.35);
+  /* Green-up. Swap --gain and --loss (in both themes) for red-up. */
   --gain: #1a7f45;
   --loss: #c23232;
   --loss-soft: rgba(194, 50, 50, 0.08);
@@ -90,6 +91,7 @@
     --on-accent: #0b1220;
     --accent-soft: rgba(110, 160, 255, 0.16);
     --accent-line: rgba(110, 160, 255, 0.45);
+    /* Green-up. Swap --gain and --loss (in both themes) for red-up. */
     --gain: #4cc97f;
     --loss: #ff6b63;
     --loss-soft: rgba(255, 107, 99, 0.12);

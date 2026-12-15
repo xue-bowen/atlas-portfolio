@@ -136,7 +136,7 @@ export const zhHans: Messages = {
     usd: "美元现金：{amount}",
   },
   valuation: {
-    heading: "投资组合总值（人民币）",
+    heading: "总值 · 人民币",
     intro: "现金加上最新已覆盖的证券市值，按所示估值汇率折算。该估算只读，不会改变账本中的现金、持仓、成本或交易汇率。",
     total: "投资组合总值",
     totalHint: "现金加完整的证券市值",
@@ -500,6 +500,12 @@ export const zhHans: Messages = {
     quoteUnavailable: "报价不可用",
     viewOnTradingView: "在 TradingView 查看",
     viewSymbolOnTradingView: "在 TradingView 查看 {symbol}",
+    priced: "已报价 {covered}/{total}",
+    pricedOn: "已报价 {covered}/{total} · {date}",
+    rowDetail: "{quantity} 股 · 均价 {cost}",
+    pnlLabel: "未实现损益 {amount}",
+    pnlLabelPercent: "未实现损益 {amount} · {percent}",
+    quoteSources: "收盘价 · {providers}",
   },
   status: {
     profileIncomplete: "请选择一个历史持仓，并填写行情代码和交易所。",
