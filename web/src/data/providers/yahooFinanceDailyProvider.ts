@@ -6,11 +6,26 @@ import {
   type SecurityQuoteProvider,
   type SecurityQuoteRequest,
 } from "../../domain/marketData";
+import { integerSplitRatio } from "../../domain/splitCandidates";
+import { isValidStockSplitRatio } from "../../domain/stockSplit";
 import type { ImportedMarketPrice } from "../parseMarketPriceCsv";
 
 type FetchFunction = typeof globalThis.fetch;
+
+/** One Yahoo split row. `newShares` / `oldShares` are lowest terms when both sides are whole numbers. */
+export interface YahooReportedSplit {
+  /** America/New_York calendar date taken from the event `date` field, never the object key. */
+  date: string;
+  numerator: number;
+  denominator: number;
+  rawRatio: string;
+  newShares?: number;
+  oldShares?: number;
+}
+
 interface DailySeries {
   prices: ImportedMarketPrice[];
+  splits: YahooReportedSplit[];
   fetchedAt: string;
 }
 
@@ -145,7 +160,7 @@ export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
 
     const splitValues = record(result.events) && record(result.events.splits)
       ? Object.values(result.events.splits) : [];
-    const splits = splitValues.map((split) => {
+    const splits: YahooReportedSplit[] = splitValues.map((split) => {
       if (!record(split) || !positive(split.date) ||
         split.date > 8e12 || !positive(split.numerator) || !positive(split.denominator) ||
         !positive(split.numerator / split.denominator)) {
@@ -153,7 +168,19 @@ export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
       }
       const date = usDate(split.date);
       if (!isCalendarDate(date)) this.failure("INVALID_RESPONSE", "Yahoo Finance returned an invalid split date.");
-      return { date, ratio: split.numerator / split.denominator };
+      const numerator = split.numerator;
+      const denominator = split.denominator;
+      const reduced = integerSplitRatio(numerator, denominator);
+      const rawText = split.splitRatio;
+      const rawRatio = typeof rawText === "string" && rawText.trim()
+        ? rawText.trim()
+        : `${numerator}:${denominator}`;
+      return {
+        date, numerator, denominator, rawRatio,
+        ...(reduced && isValidStockSplitRatio(reduced.newShares, reduced.oldShares)
+          ? { newShares: reduced.newShares, oldShares: reduced.oldShares }
+          : {}),
+      };
     });
     if (new Set(splits.map((split) => split.date)).size !== splits.length) {
       this.failure("INVALID_RESPONSE", "Yahoo Finance returned duplicate split events.");
@@ -185,7 +212,7 @@ export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
       // Yahoo Close is split-adjusted. Ledger quantities need the as-traded
       // historical price; Adj Close remains adjusted for benchmark ratios.
       const splitFactor = splits.filter((split) => split.date > date && split.date <= today)
-        .reduce((factor, split) => factor * split.ratio, 1);
+        .reduce((factor, split) => factor * (split.numerator / split.denominator), 1);
       const closeUsd = close * splitFactor;
       if (!positive(closeUsd)) this.failure("INVALID_RESPONSE", "Yahoo historical split conversion overflowed.");
       prices.push({
@@ -194,7 +221,16 @@ export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
       });
     }
     if (!prices.length) this.failure("NOT_SUPPORTED", "Yahoo Finance has no completed daily closes for this security.");
-    return { prices, fetchedAt };
+    return { prices, splits, fetchedAt };
+  }
+
+  /**
+   * Splits from the same cached daily response used for prices. Does not write
+   * ledger events. Hong Kong and China A-share listings are not supported.
+   */
+  async getSplits(security: SecurityIdentifier): Promise<YahooReportedSplit[]> {
+    const series = await this.load(security);
+    return series.splits.map((split) => ({ ...split })).sort((a, b) => a.date.localeCompare(b.date));
   }
 
   async getLatestOnOrBefore(security: SecurityIdentifier, date: string): Promise<ImportedMarketPrice | undefined> {

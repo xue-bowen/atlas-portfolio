@@ -154,6 +154,56 @@ describe("Yahoo Finance daily prices", () => {
     const provider = new YahooFinanceDailyProvider("/api/yahoo-chart", fetcher, now);
     await expect(provider.getSecurityQuote({ security: ivv, date: "2026-02-30" })).rejects.toMatchObject({ code: "NOT_SUPPORTED" });
     await expect(provider.getSecurityQuote({ security: { ...ivv, currency: "HKD" } })).rejects.toMatchObject({ code: "NOT_SUPPORTED" });
+    await expect(provider.getSplits({ ...ivv, currency: "HKD" })).rejects.toMatchObject({ code: "NOT_SUPPORTED" });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("returns splits from the event date, including unclean ratios, and shares the price request", async () => {
+    const body = anonymousSeries();
+    const result = body.chart.result[0];
+    const effective = seconds("2026-01-06T14:30:00Z");
+    result.events.splits = {
+      [String(seconds("2026-01-02T14:30:00Z"))]: { date: effective, numerator: 10, denominator: 1, splitRatio: "10:1" },
+      spinoff: { date: seconds("2026-01-05T14:30:00Z"), numerator: 1281, denominator: 1000, splitRatio: "1281:1000" },
+      reduced: { date: seconds("2025-12-15T14:30:00Z"), numerator: 104, denominator: 100, splitRatio: "104:100" },
+    };
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(body)));
+    const provider = new YahooFinanceDailyProvider("/api/yahoo-chart", fetcher, now);
+    expect(await provider.getSplits(ivv)).toEqual([
+      {
+        date: "2025-12-15", numerator: 104, denominator: 100, rawRatio: "104:100",
+        newShares: 26, oldShares: 25,
+      },
+      {
+        date: "2026-01-05", numerator: 1281, denominator: 1000, rawRatio: "1281:1000",
+        newShares: 1281, oldShares: 1000,
+      },
+      {
+        date: "2026-01-06", numerator: 10, denominator: 1, rawRatio: "10:1",
+        newShares: 10, oldShares: 1,
+      },
+    ]);
+    expect((await provider.getSecurityQuote({ security: ivv, date: "2026-01-02" })).price).toBeCloseTo(100 * (1281 / 1000) * 10);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a missing splits object as no splits and still builds the daily series", async () => {
+    const body = JSON.parse(JSON.stringify(anonymousSeries())) as { chart: { result: Array<Record<string, unknown>> } };
+    delete body.chart.result[0].events;
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(body)));
+    const provider = new YahooFinanceDailyProvider("/api/yahoo-chart", fetcher, now);
+    expect(await provider.getSplits(ivv)).toEqual([]);
+    expect((await provider.getSecurityQuote({ security: ivv })).price).toBe(100);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects malformed split rows from getSplits without keeping a partial list", async () => {
+    const body = anonymousSeries();
+    body.chart.result[0].events.splits = {
+      bad: { date: seconds("2026-01-05T14:30:00Z"), numerator: 0, denominator: 1, splitRatio: "0:1" },
+      good: { date: seconds("2026-01-06T14:30:00Z"), numerator: 2, denominator: 1, splitRatio: "2:1" },
+    };
+    const provider = new YahooFinanceDailyProvider("/api/yahoo-chart", async () => new Response(JSON.stringify(body)), now);
+    await expect(provider.getSplits(ivv)).rejects.toMatchObject({ code: "INVALID_RESPONSE" });
   });
 });

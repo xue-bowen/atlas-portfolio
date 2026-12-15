@@ -25,6 +25,42 @@ remain benchmark-only. Fractional holdings are retained after reverse splits;
 cash paid instead of fractions, mergers, spin-offs, and symbol changes are
 outside this first split flow. Do not model those using a made-up split.
 
+## Automatic detection
+
+`YahooFinanceDailyProvider.getSplits` reads `events.splits` from the same daily
+response the price adapter already uses. The effective date is the event's
+`date` field in America/New_York, not the object key. `detectMissingSplits`
+compares those rows with the ledger and does not run during a price refresh.
+The interface does not apply the result yet.
+
+A row becomes an ordinary `STOCK_SPLIT` only when every check passes:
+
+- The ratio reduces to a clean whole-number split: N-for-1 or 1-for-N with N
+  from 2 through 100, or another small ratio such as 3-for-2 or 5-for-4
+  (larger side at most 10). Rows such as 1281:1000, 104:100, and 1998:1000
+  stay in `needsConfirmation`.
+- The date is on or after the symbol's first ledger record and on or before
+  the check date.
+- The ledger does not already have a split for that symbol on that date.
+  The same ratio within five days counts as already recorded, so a hand-entered
+  announcement date is not applied twice. A different ratio in that window is
+  a conflict and is not posted.
+- The symbol has shares at that instant, and no open option on it. Open
+  options are returned as a notice; the existing ledger rule still rejects
+  the split.
+- A trial posting leaves cash, fees, realized P&L, and total cost unchanged
+  at that instant. Later sales may change remaining cost and realized P&L;
+  that is the same result as entering the split by hand. Cash and fees across
+  the whole ledger must also stay unchanged.
+- Pre-split buys and sells match the as-traded close more closely than the
+  split-adjusted price, and a trade on the split date is not still at the
+  old price. A missing same-day close blocks auto-apply.
+
+The event id is `auto-split-<SYMBOL>-<YYYY-MM-DD>`. The note is
+`Auto-applied from Yahoo Finance split data on <check date>.` Hong Kong and
+China A-shares are not detected. The interface does not call the detector yet.
+Undo and the settings screen are a separate change.
+
 ## Storage and backup compatibility
 
 New complete JSON backups use schema **3** and include split events and
