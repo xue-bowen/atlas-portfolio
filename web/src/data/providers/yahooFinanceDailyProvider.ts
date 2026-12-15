@@ -60,6 +60,8 @@ export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
   readonly label = "Yahoo Finance adjusted daily closes";
   readonly labelKey = "dataSource.benchmark.yahoo" as const;
   private readonly series = new Map<string, Promise<DailySeries>>();
+  /** Fulfilled charts only. A peek reads this and never starts a request. */
+  private readonly loadedSeries = new Map<string, DailySeries>();
   private readonly endpoint: string;
   private readonly fetchFunction: FetchFunction;
   private readonly now: () => Date;
@@ -78,24 +80,49 @@ export class YahooFinanceDailyProvider implements SecurityQuoteProvider {
     throw new MarketDataProviderError(this.id, code, message);
   }
 
-  private load(security: SecurityIdentifier): Promise<DailySeries> {
+  private seriesKey(security: SecurityIdentifier): { key: string; symbol: string; allowedExchanges: readonly string[] } | undefined {
     const symbol = security.symbol.trim().toUpperCase();
     const exchange = security.exchange.trim().toUpperCase();
     const allowedExchanges = exchanges[exchange];
     if (security.currency !== "USD" || !allowedExchanges ||
       !["STOCK", "ETF"].includes(security.assetType) ||
-      !/^[A-Z][A-Z0-9.-]{0,19}$/.test(symbol)) {
-      this.failure("NOT_SUPPORTED", "Yahoo daily prices require a supported US stock/ETF profile in USD.");
-    }
-    const key = `${exchange}:${security.assetType}:${symbol}`;
+      !/^[A-Z][A-Z0-9.-]{0,19}$/.test(symbol)) return undefined;
+    return { key: `${exchange}:${security.assetType}:${symbol}`, symbol, allowedExchanges };
+  }
+
+  private load(security: SecurityIdentifier): Promise<DailySeries> {
+    const identity = this.seriesKey(security);
+    if (!identity) this.failure("NOT_SUPPORTED", "Yahoo daily prices require a supported US stock/ETF profile in USD.");
+    const { key, symbol, allowedExchanges } = identity;
     let pending = this.series.get(key);
     if (!pending) {
-      pending = this.fetchSeries(security, symbol.replaceAll(".", "-"), allowedExchanges);
+      pending = this.fetchSeries(security, symbol.replaceAll(".", "-"), allowedExchanges).then((series) => {
+        this.loadedSeries.set(key, series);
+        return series;
+      });
       // One provider instance represents one refresh/calculation batch. Retain
       // failures too, so every historical date does not retry a rejected feed.
       this.series.set(key, pending);
     }
     return pending;
+  }
+
+  /**
+   * Closes and splits from a chart this instance has already loaded.
+   * Returns undefined without contacting the network when the chart is absent.
+   */
+  peekLoadedChart(security: SecurityIdentifier): {
+    closes: { date: string; closeUsd: number }[];
+    splits: YahooReportedSplit[];
+  } | undefined {
+    const identity = this.seriesKey(security);
+    if (!identity) return undefined;
+    const series = this.loadedSeries.get(identity.key);
+    if (!series) return undefined;
+    return {
+      closes: series.prices.map(({ date, closeUsd }) => ({ date, closeUsd })),
+      splits: series.splits.map((split) => ({ ...split })),
+    };
   }
 
   private async fetchSeries(

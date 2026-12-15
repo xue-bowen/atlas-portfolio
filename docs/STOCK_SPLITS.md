@@ -61,14 +61,20 @@ The event id is `auto-split-<SYMBOL>-<YYYY-MM-DD>`. The note is
 `Auto-applied from Yahoo Finance split data on <check date>.` Hong Kong and
 China A-shares are not detected.
 
-A price refresh checks each mapped US symbol at most once every 12 hours. The
-Refresh closing prices button checks immediately. Clean splits are posted and
-listed in a banner that can undo them. Undo remembers that symbol and date in
-this browser so the same row is not posted again. Other rows, including an
-underlying that still has an open option, stay in the notice until you apply
-or ignore them. Settings holds the on/off switch (on by default), the last
-check time, and the ignored list. Those values live in localStorage only.
-The manual form is under Advanced on Add transaction.
+Each held US symbol is checked at most once every 180 days. Refresh closing
+prices does not start a check on its own; it follows that same gap. Settings
+→ Check now is the only manual bypass. Symbols with no current shares are
+not requested. When a quote download for this refresh is already in hand, the
+split list is read from that chart instead of asking again. If those closes
+jump by about a clean split of 3-for-2 or wider (for example 2×, 10×, or 1/10, within 8%)
+after the previous check, that symbol is checked immediately. Looking for the
+jump never starts a request. Clean splits are posted and listed in a banner
+that can undo them. Undo remembers that symbol and date in this browser so
+the same row is not posted again. Other rows, including an underlying that
+still has an open option, stay in the notice until you apply or ignore them.
+Settings holds the on/off switch (on by default), the last check time, and
+the ignored list. Those values live in localStorage only. The manual form is
+under Advanced on Add transaction.
 
 ## Storage and backup compatibility
 

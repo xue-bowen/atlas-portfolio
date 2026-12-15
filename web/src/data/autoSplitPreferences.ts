@@ -3,7 +3,8 @@ import type { SplitConfirmation, SplitConfirmationReason, SplitNotice } from "..
 
 /** Browser-only. This is not part of the ledger or of backup schema v3/v4. */
 export const AUTO_SPLIT_STORAGE_KEY = "atlas-portfolio.auto-splits.v1";
-export const AUTO_SPLIT_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+/** Scheduled split check. A price jump in an already-fetched quote can run sooner. */
+export const AUTO_SPLIT_CHECK_INTERVAL_MS = 180 * 24 * 60 * 60 * 1000;
 
 export const AUTO_SPLIT_FAILURE_CODES = [
   "NOT_SUPPORTED",

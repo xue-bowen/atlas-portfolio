@@ -1,5 +1,6 @@
 import type { AutoSplitFailureCode, AutoSplitPreferences } from "./autoSplitPreferences";
 import { AUTO_SPLIT_CHECK_INTERVAL_MS } from "./autoSplitPreferences";
+import { calculateBalances } from "../domain/calculateBalances";
 import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "../domain/ledger";
 import { isOptionEvent } from "../domain/ledger";
@@ -7,9 +8,18 @@ import { MarketDataProviderError, type SecurityIdentifier } from "../domain/mark
 import {
   applyAutoSplitEvents,
   detectMissingSplits,
+  isCleanSplitRatio,
   type AutoSplitCandidate,
   type ReportedSplit,
 } from "../domain/splitCandidates";
+
+/** A consecutive-close ratio within this relative distance of a clean split counts as a jump. */
+export const SPLIT_PRICE_JUMP_TOLERANCE = 0.08;
+
+export interface LoadedSplitChart {
+  splits: readonly { date: string; numerator: number; denominator: number; rawRatio: string }[];
+  closes: readonly { date: string; closeUsd: number }[];
+}
 
 export interface SplitChartSource {
   getSplits(security: SecurityIdentifier): Promise<readonly {
@@ -28,8 +38,19 @@ export interface AutoSplitCheckRequest {
   provider?: SplitChartSource;
   preferences: AutoSplitPreferences;
   now: Date;
-  /** Manual refresh checks every mapped symbol, ignoring the 12-hour gap. */
+  /** Settings "Check now" ignores the 180-day gap. A price refresh does not. */
   force: boolean;
+  /**
+   * Charts already downloaded for quotes. Jump checks and due checks use these
+   * instead of calling the provider again.
+   */
+  loadedCharts?: ReadonlyMap<string, LoadedSplitChart>;
+  /**
+   * Held symbols whose already-loaded closes jumped by a clean split ratio
+   * after the previous check. They are checked even inside the 180-day gap,
+   * and only from `loadedCharts` — a missing chart does not start a request.
+   */
+  earlySymbols?: readonly string[];
   accountId: string;
 }
 
@@ -78,6 +99,39 @@ function due(preferences: AutoSplitPreferences, symbol: string, now: Date, force
   return !Number.isFinite(then) || now.getTime() - then >= AUTO_SPLIT_CHECK_INTERVAL_MS;
 }
 
+/** True when the close-to-close move is within 8% of a clean split's price factor. */
+export function priceJumpMatchesCleanSplit(previousClose: number, nextClose: number): boolean {
+  if (!(previousClose > 0) || !(nextClose > 0)) return false;
+  const observed = nextClose / previousClose;
+  for (let newShares = 1; newShares <= 100; newShares += 1) {
+    for (let oldShares = 1; oldShares <= 100; oldShares += 1) {
+      if (!isCleanSplitRatio(newShares, oldShares)) continue;
+      // 5:4 and closer are ordinary moves. 3:2 and wider is the smallest jump we treat as a split.
+      if (Math.max(newShares, oldShares) / Math.min(newShares, oldShares) < 1.5) continue;
+      const factor = oldShares / newShares;
+      if (Math.abs(observed / factor - 1) <= SPLIT_PRICE_JUMP_TOLERANCE) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Looks only at the closes it is given. `afterDate` limits the later close of
+ * each pair, so a jump already covered by the last check does not fire again.
+ */
+export function consecutiveClosesSuggestSplit(
+  closes: readonly { date: string; closeUsd: number }[],
+  afterDate: string,
+): boolean {
+  for (let index = 1; index < closes.length; index += 1) {
+    const later = closes[index];
+    if (!later || later.date <= afterDate) continue;
+    const previous = closes[index - 1];
+    if (previous && priceJumpMatchesCleanSplit(previous.closeUsd, later.closeUsd)) return true;
+  }
+  return false;
+}
+
 function failureCode(error: unknown): AutoSplitFailureCode {
   if (error instanceof MarketDataProviderError &&
     (error.code === "NOT_SUPPORTED" || error.code === "AUTHENTICATION_ERROR" || error.code === "RATE_LIMITED" ||
@@ -93,10 +147,13 @@ function failureCode(error: unknown): AutoSplitFailureCode {
  * its previous notices. Quotes are not refreshed here.
  */
 export async function checkAutoSplits(request: AutoSplitCheckRequest): Promise<AutoSplitCheckOutcome> {
-  const symbols = [...new Set(request.ledger.flatMap((event) => {
-    const raw = referencedSymbol(event);
-    return raw ? [normalize(raw)] : [];
-  }))].sort();
+  const openSymbols = new Set(
+    calculateBalances(request.ledger).positions
+      .filter((position) => position.quantity > 0)
+      .map((position) => normalize(position.symbol)),
+  );
+  const symbols = [...openSymbols].sort();
+  const early = new Set((request.earlySymbols ?? []).map(normalize));
   const unmapped: string[] = [];
   const mapped: { symbol: string; spelling: string; security: SecurityIdentifier }[] = [];
   for (const symbol of symbols) {
@@ -124,18 +181,27 @@ export async function checkAutoSplits(request: AutoSplitCheckRequest): Promise<A
   const provider = request.provider;
 
   for (const item of mapped) {
-    if (!due(request.preferences, item.symbol, request.now, request.force)) continue;
+    const scheduled = due(request.preferences, item.symbol, request.now, request.force);
+    const jumped = early.has(item.symbol);
+    if (!scheduled && !jumped) continue;
+    const loaded = request.loadedCharts?.get(item.symbol);
+    // A jump is only a reason to look at a chart this refresh already downloaded.
+    if (!scheduled && !loaded) continue;
     attempted = true;
     checkedAt[item.symbol] = request.now.toISOString();
     try {
-      const reported = await provider.getSplits(item.security);
+      const reported = loaded ? loaded.splits : await provider.getSplits(item.security);
+      const priceByDate = loaded ? new Map(loaded.closes.map((close) => [close.date, close.closeUsd])) : undefined;
       const closes = [];
       for (const event of request.ledger) {
         if ((event.type !== "BUY" && event.type !== "SELL") || normalize(event.symbol) !== item.symbol) continue;
-        const price = await provider.getLatestOnOrBefore(item.security, event.occurredAt);
-        if (price && price.date === event.occurredAt && price.closeUsd > 0) {
-          closes.push({ symbol: item.spelling, date: price.date, closeUsd: price.closeUsd });
+        let closeUsd: number | undefined;
+        if (priceByDate) closeUsd = priceByDate.get(event.occurredAt);
+        else {
+          const price = await provider.getLatestOnOrBefore(item.security, event.occurredAt);
+          if (price && price.date === event.occurredAt) closeUsd = price.closeUsd;
         }
+        if (closeUsd && closeUsd > 0) closes.push({ symbol: item.spelling, date: event.occurredAt, closeUsd });
       }
       const rows: ReportedSplit[] = reported.map((split) => ({
         symbol: item.spelling,

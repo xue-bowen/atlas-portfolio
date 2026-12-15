@@ -88,7 +88,7 @@ import {
   setAutoSplitEnabled,
   type AutoSplitPreferences,
 } from "./data/autoSplitPreferences";
-import { autoSplitCheckDate, checkAutoSplits } from "./data/checkAutoSplits";
+import { autoSplitCheckDate, checkAutoSplits, consecutiveClosesSuggestSplit } from "./data/checkAutoSplits";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
 import { useActiveSection } from "./components/useActiveSection";
@@ -1156,21 +1156,84 @@ export default function App() {
   }
 
   const refreshHoldingsQuotes = useCallback(
-    async (forceRefresh: boolean) => {
+    async (forceQuoteRefresh: boolean, forceSplitCheck = false) => {
       const requestId = holdingsQuoteRequestId.current + 1;
       holdingsQuoteRequestId.current = requestId;
 
       const yahoo = yahooBridgeUrl ? new YahooFinanceDailyProvider(yahooBridgeUrl) : undefined;
+      const currentBalances = calculateBalances(ledger);
+      const openPositionSymbols = new Set([
+        ...currentBalances.positions.map((position) => position.symbol.toUpperCase()),
+        // Underlyings of open options give intrinsic values and moneyness.
+        ...currentBalances.optionPositions.map((option) => option.contract.underlying),
+      ]);
+      const mappedOpenPositions = securityProfileRegistry.profiles.filter(
+        (profile) => openPositionSymbols.has(profile.positionSymbol),
+      );
+
+      const loadQuotes = async (quoteForce: boolean) => {
+        if (holdingsQuoteRequestId.current !== requestId) return false;
+        const loadingStates = Object.fromEntries(
+          mappedOpenPositions.map((profile) => [profile.positionSymbol, { status: "LOADING" as const }]),
+        );
+        setPositionQuoteStates(loadingStates);
+        const quoteService = new CachedSecurityQuoteService(
+          holdingsMarketDataCache,
+          yahoo
+            ? new FallbackSecurityQuoteProvider(yahoo, new EastmoneyUsEodProvider())
+            : new EastmoneyUsEodProvider(),
+        );
+        const results = await Promise.all(
+          mappedOpenPositions.map(async (profile) => {
+            try {
+              const resolution = await quoteService.getSecurityQuote(
+                { security: profile.security },
+                { forceRefresh: quoteForce },
+              );
+              return { positionSymbol: profile.positionSymbol, state: { status: "RESOLVED" as const, resolution } };
+            } catch (error) {
+              return {
+                positionSymbol: profile.positionSymbol,
+                state: { status: "ERROR" as const, error: failureRef(error, "errors.securityQuote") },
+              };
+            }
+          }),
+        );
+        if (holdingsQuoteRequestId.current !== requestId) return false;
+        if (quoteForce) forceQuotesAfterSplit.current = false;
+        setPositionQuoteStates(Object.fromEntries(results.map((result) => [result.positionSymbol, result.state])));
+        return true;
+      };
+
+      if (!(await loadQuotes(forceQuoteRefresh || forceQuotesAfterSplit.current))) return;
+
       if (isPersonalLedger && autoSplitPreferencesRef.current.enabled && yahoo && !autoSplitLock.current) {
         autoSplitLock.current = true;
         try {
+          const preferencesNow = autoSplitPreferencesRef.current;
+          const held = new Set(currentBalances.positions.map((position) => position.symbol.toUpperCase()));
+          const loadedCharts = new Map<string, { splits: { date: string; numerator: number; denominator: number; rawRatio: string }[]; closes: { date: string; closeUsd: number }[] }>();
+          const earlySymbols: string[] = [];
+          for (const profile of securityProfileRegistry.profiles) {
+            const symbol = profile.positionSymbol.trim().toUpperCase();
+            if (!held.has(symbol)) continue;
+            const peeked = yahoo.peekLoadedChart(profile.security);
+            if (!peeked) continue;
+            loadedCharts.set(symbol, peeked);
+            const checked = preferencesNow.checkedAt[symbol];
+            if (checked && consecutiveClosesSuggestSplit(peeked.closes, autoSplitCheckDate(new Date(checked)))) {
+              earlySymbols.push(symbol);
+            }
+          }
           const outcome = await checkAutoSplits({
             ledger,
             profiles: securityProfileRegistry.profiles,
             provider: yahoo,
-            preferences: autoSplitPreferencesRef.current,
+            preferences: preferencesNow,
             now: new Date(),
-            force: forceRefresh,
+            force: forceSplitCheck,
+            loadedCharts,
+            earlySymbols,
             accountId: "personal-main",
           });
           const preferences = outcome.preferences;
@@ -1203,70 +1266,7 @@ export default function App() {
         }
       }
 
-      if (holdingsQuoteRequestId.current !== requestId) return;
-      const quoteForce = forceRefresh || forceQuotesAfterSplit.current;
-
-      const currentBalances = calculateBalances(ledger);
-      const openPositionSymbols = new Set([
-        ...currentBalances.positions.map((position) =>
-          position.symbol.toUpperCase(),
-        ),
-        // Underlyings of open options give intrinsic values and moneyness.
-        ...currentBalances.optionPositions.map((option) => option.contract.underlying),
-      ]);
-      const mappedOpenPositions = securityProfileRegistry.profiles.filter(
-        (profile) => openPositionSymbols.has(profile.positionSymbol),
-      );
-      const loadingStates = Object.fromEntries(
-        mappedOpenPositions.map((profile) => [
-          profile.positionSymbol,
-          { status: "LOADING" as const },
-        ]),
-      );
-
-      setPositionQuoteStates(loadingStates);
-
-      const quoteService = new CachedSecurityQuoteService(
-        holdingsMarketDataCache,
-        yahoo
-          ? new FallbackSecurityQuoteProvider(yahoo, new EastmoneyUsEodProvider())
-          : new EastmoneyUsEodProvider(),
-      );
-
-      const results = await Promise.all(
-        mappedOpenPositions.map(async (profile) => {
-          try {
-            const resolution = await quoteService.getSecurityQuote(
-              { security: profile.security },
-              { forceRefresh: quoteForce },
-            );
-
-            return {
-              positionSymbol: profile.positionSymbol,
-              state: { status: "RESOLVED" as const, resolution },
-            };
-          } catch (error) {
-            return {
-              positionSymbol: profile.positionSymbol,
-              state: {
-                status: "ERROR" as const,
-                error: failureRef(error, "errors.securityQuote"),
-              },
-            };
-          }
-        }),
-      );
-
-      if (holdingsQuoteRequestId.current !== requestId) {
-        return;
-      }
-      if (quoteForce) forceQuotesAfterSplit.current = false;
-
-      setPositionQuoteStates(
-        Object.fromEntries(
-          results.map((result) => [result.positionSymbol, result.state]),
-        ),
-      );
+      if (forceQuotesAfterSplit.current) await loadQuotes(true);
     },
     [isPersonalLedger, ledger, securityProfileRegistry.profiles],
   );
@@ -4335,7 +4335,7 @@ export default function App() {
           ignored={autoSplitPreferences.ignored}
           unmappedCount={autoSplitPreferences.unmappedSymbols.length}
           onEnabledChange={setAutomaticSplitsEnabled}
-          onCheckNow={() => void refreshHoldingsQuotes(true)}
+          onCheckNow={() => void refreshHoldingsQuotes(false, true)}
           onRestore={restoreIgnoredSplit}
           checkDisabled={!isPersonalLedger}
         />

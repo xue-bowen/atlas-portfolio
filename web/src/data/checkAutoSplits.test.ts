@@ -4,7 +4,13 @@ import type { LedgerEvent } from "../domain/ledger";
 import { MarketDataProviderError, type SecurityIdentifier } from "../domain/marketData";
 import { contract, trade, usdFunding } from "../domain/options/testLedger";
 import { AUTO_SPLIT_CHECK_INTERVAL_MS, defaultAutoSplitPreferences, type AutoSplitPreferences } from "./autoSplitPreferences";
-import { checkAutoSplits, type SplitChartSource } from "./checkAutoSplits";
+import {
+  checkAutoSplits,
+  consecutiveClosesSuggestSplit,
+  priceJumpMatchesCleanSplit,
+  type LoadedSplitChart,
+  type SplitChartSource,
+} from "./checkAutoSplits";
 
 const nvda: SecurityIdentifier = { symbol: "NVDA", exchange: "NASDAQ", currency: "USD", assetType: "STOCK" };
 const now = new Date("2026-12-15T15:00:00Z");
@@ -30,7 +36,13 @@ function check(
   ledger: readonly LedgerEvent[],
   provider: SplitChartSource | undefined,
   preferences: AutoSplitPreferences = defaultAutoSplitPreferences(),
-  extras: { force?: boolean; now?: Date; profiles?: { positionSymbol: string; security: SecurityIdentifier }[] } = {},
+  extras: {
+    force?: boolean;
+    now?: Date;
+    profiles?: { positionSymbol: string; security: SecurityIdentifier }[];
+    earlySymbols?: string[];
+    loadedCharts?: ReadonlyMap<string, LoadedSplitChart>;
+  } = {},
 ) {
   return checkAutoSplits({
     ledger,
@@ -39,6 +51,8 @@ function check(
     preferences,
     now: extras.now ?? now,
     force: extras.force ?? false,
+    earlySymbols: extras.earlySymbols,
+    loadedCharts: extras.loadedCharts,
     accountId,
   });
 }
@@ -55,7 +69,7 @@ describe("automatic split check", () => {
     expect(offline.applied).toEqual([]);
   });
 
-  it("posts a clean split, then skips the symbol until 12 hours have passed or refresh is forced", async () => {
+  it("posts a clean split, then waits 180 days unless Check now forces another look", async () => {
     const provider = source([{ date: "2024-06-10", numerator: 10, denominator: 1, rawRatio: "10:1" }]);
     const ledger = holding("NVDA", "2024-06-01", 2, 1200);
     const first = await check(ledger, provider);
@@ -65,11 +79,11 @@ describe("automatic split check", () => {
     expect(first.preferences.checkedAt.NVDA).toBe(now.toISOString());
     expect(first.preferences.lastFailure).toBeUndefined();
 
-    const again = await check(first.ledger, provider, first.preferences, { now: new Date(now.getTime() + 60 * 60 * 1000) });
+    const again = await check(first.ledger, provider, first.preferences, { now: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) });
     expect(provider.getSplits).toHaveBeenCalledTimes(1);
     expect(again.applied).toEqual([]);
 
-    const forced = await check(first.ledger, provider, first.preferences, { force: true, now: new Date(now.getTime() + 60 * 60 * 1000) });
+    const forced = await check(first.ledger, provider, first.preferences, { force: true, now: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000) });
     expect(provider.getSplits).toHaveBeenCalledTimes(2);
     expect(forced.applied).toEqual([]);
 
@@ -106,7 +120,7 @@ describe("automatic split check", () => {
     ]);
   });
 
-  it("writes nothing and records the failure when Yahoo fails, without retrying inside 12 hours", async () => {
+  it("writes nothing and records the failure when Yahoo fails, without retrying inside the 180-day gap", async () => {
     const provider: SplitChartSource = {
       getSplits: vi.fn(async () => {
         throw new MarketDataProviderError("yahoo-finance-daily", "RATE_LIMITED", "slow down");
@@ -145,5 +159,91 @@ describe("automatic split check", () => {
     expect(missing.preferences.pendingConfirmations).toEqual([
       expect.objectContaining({ reason: "missingClose", date: "2024-06-10" }),
     ]);
+  });
+
+  it("does not request a symbol that has no shares left", async () => {
+    const provider = source([{ date: "2024-06-10", numerator: 10, denominator: 1, rawRatio: "10:1" }]);
+    const ledger: LedgerEvent[] = [
+      ...holding("NVDA", "2024-06-01", 2, 1200),
+      { id: "sold", occurredAt: "2024-06-02", accountId, type: "SELL", symbol: "NVDA", quantity: 2, priceUsd: 1200, feeUsd: 0 },
+    ];
+    const result = await check(ledger, provider);
+    expect(provider.getSplits).not.toHaveBeenCalled();
+    expect(result.applied).toEqual([]);
+    expect(result.preferences.unmappedSymbols).toEqual([]);
+  });
+
+  it("reuses an already fetched chart and does not call Yahoo again", async () => {
+    const provider = source([{ date: "2024-06-10", numerator: 10, denominator: 1, rawRatio: "10:1" }]);
+    const ledger = holding("NVDA", "2024-06-01", 2, 100);
+    const loaded = new Map<string, LoadedSplitChart>([[
+      "NVDA",
+      {
+        splits: [{ date: "2024-06-10", numerator: 10, denominator: 1, rawRatio: "10:1" }],
+        closes: [{ date: "2024-06-01", closeUsd: 100 }, { date: "2024-06-10", closeUsd: 10 }],
+      },
+    ]]);
+    const result = await check(ledger, provider, defaultAutoSplitPreferences(), { loadedCharts: loaded });
+    expect(provider.getSplits).not.toHaveBeenCalled();
+    expect(provider.getLatestOnOrBefore).not.toHaveBeenCalled();
+    expect(result.applied).toHaveLength(1);
+    expect(calculateBalances(result.ledger).positions[0].quantity).toBe(20);
+  });
+
+  it("checks a held symbol early when a loaded chart jumps, and does not fetch just to look", async () => {
+    const provider = source([{ date: "2024-06-10", numerator: 10, denominator: 1, rawRatio: "10:1" }]);
+    const ledger = holding("NVDA", "2024-06-01", 2, 100);
+    const recent: AutoSplitPreferences = {
+      ...defaultAutoSplitPreferences(),
+      checkedAt: { NVDA: "2026-12-01T15:00:00.000Z" },
+    };
+    const quiet = await check(ledger, provider, recent);
+    expect(provider.getSplits).not.toHaveBeenCalled();
+    expect(quiet.applied).toEqual([]);
+
+    const loaded = new Map<string, LoadedSplitChart>([[
+      "NVDA",
+      {
+        splits: [{ date: "2024-06-10", numerator: 10, denominator: 1, rawRatio: "10:1" }],
+        closes: [
+          { date: "2024-06-01", closeUsd: 100 },
+          { date: "2024-06-09", closeUsd: 100 },
+          { date: "2024-06-10", closeUsd: 10 },
+        ],
+      },
+    ]]);
+    const jumped = await check(ledger, provider, recent, { earlySymbols: ["NVDA"], loadedCharts: loaded });
+    expect(provider.getSplits).not.toHaveBeenCalled();
+    expect(jumped.applied).toHaveLength(1);
+
+    const noChart = await check(ledger, provider, recent, { earlySymbols: ["NVDA"] });
+    expect(provider.getSplits).not.toHaveBeenCalled();
+    expect(noChart.applied).toEqual([]);
+  });
+});
+
+describe("split-sized price jumps", () => {
+  it.each([
+    [100, 50, true],
+    [100, 10, true],
+    [100, 200, true],
+    [10, 100, true],
+    [150, 100, true],
+    [100, 10.5, true],
+    [100, 70, true],
+    [100, 80, false],
+    [100, 105, false],
+  ])("compares %s then %s", (previous, next, expected) => {
+    expect(priceJumpMatchesCleanSplit(previous, next)).toBe(expected);
+  });
+
+  it("ignores a jump on or before the previous check and notices one after it", () => {
+    const closes = [
+      { date: "2024-06-07", closeUsd: 1200 },
+      { date: "2024-06-10", closeUsd: 120 },
+      { date: "2024-06-11", closeUsd: 121 },
+    ];
+    expect(consecutiveClosesSuggestSplit(closes, "2024-06-10")).toBe(false);
+    expect(consecutiveClosesSuggestSplit(closes, "2024-06-09")).toBe(true);
   });
 });

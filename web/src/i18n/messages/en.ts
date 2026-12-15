@@ -516,7 +516,7 @@ export const en = {
     sourceYahoo: "Yahoo Finance, with Eastmoney as a fallback",
     sourceEastmoney: "Eastmoney",
     splitsHint:
-      "Share counts come from your ledger. When prices refresh, clean US splits can be added automatically. Anything uncertain waits for your confirmation.",
+      "Share counts come from your ledger. Held symbols are checked for clean US splits at most once every 180 days, or sooner when a fetched price jumps by a split ratio. Anything uncertain waits for your confirmation.",
     none: "No open positions.",
     coverage: "Quote coverage",
     coverageValue: "{covered} / {total} positions",
@@ -721,7 +721,7 @@ export const en = {
     apply: "Apply",
     ignore: "Ignore",
     settingsHeading: "Automatic split adjustment",
-    settingsIntro: "Clean US splits from the daily price source can be added to this ledger. Anything uncertain is left for you to confirm. This choice stays in this browser and is not part of a backup.",
+    settingsIntro: "Clean US splits from the daily price source can be added to this ledger. Each held symbol is checked at most once every 180 days. A price jump already in a fetched quote can check that symbol sooner, without another request. Check now runs a check immediately. Anything uncertain is left for you to confirm. This choice stays in this browser and is not part of a backup.",
     enabled: "Adjust clean splits automatically",
     lastCheck: "Last check",
     lastCheckNever: "Not checked yet",
