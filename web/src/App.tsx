@@ -1852,6 +1852,11 @@ export default function App() {
     <main className="app-shell">
       <aside className="desktop-sidebar" aria-label={t("nav.primary")}>
         <a className="sidebar-brand" href="#dashboard">
+          <svg aria-hidden="true" width="30" height="30" viewBox="0 0 32 32">
+            <rect width="32" height="32" rx="9" fill="var(--accent)" />
+            <path d="M6 24 15 7h2l9 17h-5L16 14l-5 10Z" fill="var(--on-accent)" />
+            <circle cx="16" cy="22" r="2" fill="var(--on-accent)" />
+          </svg>
           {t("app.name")}
         </a>
         <button
@@ -1880,8 +1885,7 @@ export default function App() {
 
       <div className="app-content">
         <header id="dashboard" className="dashboard-header page-section">
-          <p className="section-eyebrow">{t("nav.dashboard")}</p>
-          <h1>{t("app.name")}</h1>
+          <h1>{t("nav.dashboard")}</h1>
           <p>
             {t(isPersonalLedger ? "dashboard.personalLedger" : "dashboard.demoLedger")}
           </p>
@@ -1893,7 +1897,6 @@ export default function App() {
         aria-labelledby="portfolio-valuation"
         data-testid="portfolio-valuation"
       >
-        <p className="section-eyebrow">{t("nav.portfolio")}</p>
         <h2 id="portfolio-valuation">{t("valuation.heading")}</h2>
 
         {portfolioValuation.unavailableReasons.length > 0 && (
@@ -1927,7 +1930,6 @@ export default function App() {
         )}
 
         <div className="hero-card">
-          <p className="metric-label">{t("valuation.total")}</p>
           <p className="hero-metric">
             {portfolioValuation.totalPortfolioValueCny === undefined
               ? t("common.unavailable")
@@ -3771,7 +3773,7 @@ export default function App() {
         </div>
 
         <div className="hero-card">
-          <p className="metric-label">{t("history.cumulative")}</p>
+          <p className="metric-label">{t("history.cumulative")} · {t("history.twrHeading")}</p>
           <p className="hero-metric">
             {historyView.shown
               ? percentage.format(historyView.shown.result.cumulativeReturn)
@@ -3788,60 +3790,6 @@ export default function App() {
             </p>
           )}
         </div>
-
-        <dl className="performance-summary-grid mini-cards">
-          <div>
-            <dt>{t("performance.nav")}</dt>
-            <dd>
-              {currentCnyPerformance.navCny === undefined
-                ? t("common.unavailable")
-                : cny.format(currentCnyPerformance.navCny)}
-            </dd>
-            <small>{t("performance.navHint")}</small>
-          </div>
-          <div>
-            <dt>{t("performance.netContributions")}</dt>
-            <dd>
-              {currentCnyPerformance.cumulativeNetContributionsCny === undefined
-                ? isInKindContributionValueLoading
-                  ? t("common.loading")
-                  : t("common.unavailable")
-                : cny.format(
-                    currentCnyPerformance.cumulativeNetContributionsCny,
-                  )}
-            </dd>
-            <small>
-              {t("performance.contributionsBreakdown", {
-                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
-                inKind:
-                  currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
-                    ? t("performance.pending")
-                    : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
-                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
-              })}
-            </small>
-          </div>
-          <div>
-            <dt>{t("performance.totalPnl")}</dt>
-            <dd>
-              {currentCnyPerformance.totalPnlCny === undefined
-                ? t("common.unavailable")
-                : cny.format(currentCnyPerformance.totalPnlCny)}
-            </dd>
-            <small>{t("performance.totalPnlHint")}</small>
-          </div>
-          <div>
-            <dt>{t("performance.xirr")}</dt>
-            <dd>
-              {currentCnyPerformance.xirrAnnualRate === undefined
-                ? t("common.unavailable")
-                : percentage.format(currentCnyPerformance.xirrAnnualRate)}
-            </dd>
-            <small>
-              {t("performance.xirrHint", { date: currentCnyPerformance.asOfDate })}
-            </small>
-          </div>
-        </dl>
 
         {currentCnyPerformance.unavailableReasons.length > 0 && (
           <div className="performance-unavailable" role="status">
@@ -3994,6 +3942,60 @@ export default function App() {
             </div>
           )}
         </div>
+
+        <dl className="performance-summary-grid mini-cards">
+          <div>
+            <dt>{t("performance.nav")}</dt>
+            <dd>
+              {currentCnyPerformance.navCny === undefined
+                ? t("common.unavailable")
+                : cny.format(currentCnyPerformance.navCny)}
+            </dd>
+            <small>{t("performance.navHint")}</small>
+          </div>
+          <div>
+            <dt>{t("performance.netContributions")}</dt>
+            <dd>
+              {currentCnyPerformance.cumulativeNetContributionsCny === undefined
+                ? isInKindContributionValueLoading
+                  ? t("common.loading")
+                  : t("common.unavailable")
+                : cny.format(
+                    currentCnyPerformance.cumulativeNetContributionsCny,
+                  )}
+            </dd>
+            <small>
+              {t("performance.contributionsBreakdown", {
+                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
+                inKind:
+                  currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
+                    ? t("performance.pending")
+                    : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
+                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
+              })}
+            </small>
+          </div>
+          <div>
+            <dt>{t("performance.totalPnl")}</dt>
+            <dd>
+              {currentCnyPerformance.totalPnlCny === undefined
+                ? t("common.unavailable")
+                : cny.format(currentCnyPerformance.totalPnlCny)}
+            </dd>
+            <small>{t("performance.totalPnlHint")}</small>
+          </div>
+          <div>
+            <dt>{t("performance.xirr")}</dt>
+            <dd>
+              {currentCnyPerformance.xirrAnnualRate === undefined
+                ? t("common.unavailable")
+                : percentage.format(currentCnyPerformance.xirrAnnualRate)}
+            </dd>
+            <small>
+              {t("performance.xirrHint", { date: currentCnyPerformance.asOfDate })}
+            </small>
+          </div>
+        </dl>
 
         {!historyView.shown && (
           <details className="disclosure">

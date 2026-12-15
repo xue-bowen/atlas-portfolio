@@ -18,9 +18,9 @@
 :root {
   --bg: #f5f5f7;
   --surface: #fff;
-  --fill: #f5f5f7;
+  --fill: #f7f8fa;
   --ink: #1d1d1f;
-  --ink-2: #6e6e73;
+  --ink-2: #62626a;
   --line: #e5e5ea;
   --line-strong: #d2d2d7;
   --accent: #2457d6;
@@ -114,7 +114,7 @@
 }
 
 #root {
-  width: 1126px;
+  width: 1376px;
   max-width: 100%;
   margin: 0 auto;
   text-align: left;

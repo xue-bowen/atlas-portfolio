@@ -133,7 +133,7 @@ a[href="#settings"] {
   z-index: 10;
   top: 0;
   bottom: 0;
-  left: max(0px, calc(50% - 563px));
+  left: max(0px, calc(50% - 688px));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -1795,5 +1795,162 @@ a[href="#settings"] {
     overflow: auto;
     background: var(--surface);
     box-shadow: var(--shadow-pop);
+  }
+}
+
+/* Portfolio hierarchy and aligned financial figures */
+.sidebar-brand {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding-inline: 4px;
+  letter-spacing: -.035em;
+}
+
+.app-content > section {
+  border-radius: 20px;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 4%);
+}
+
+.dashboard-header h1, .app-content h2 {
+  letter-spacing: -.025em;
+}
+
+#portfolio-valuation {
+  font-size: 15px;
+  color: var(--ink-2);
+  font-weight: 500;
+  margin: 0;
+}
+
+.hero-metric {
+  font-size: clamp(34px, 4vw, 44px);
+  line-height: 1.1;
+  letter-spacing: -.04em;
+  font-weight: 650;
+}
+
+.hero-card { margin: 6px 0 24px; }
+.performance-panel .hero-metric { font-size: clamp(32px, 4vw, 40px); }
+.app-content :is(dd, td, .ledger-row-amount, .balance-card-amount, .holding-figures) {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.mini-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
+  margin-bottom: 24px;
+}
+.mini-cards > div { border-radius: 14px; min-width: 0; }
+.mini-cards dd, .balance-card-amount {
+  color: var(--ink);
+  font-size: 21px;
+  font-weight: 600;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.mini-cards small { display: block; line-height: 1.45; }
+.portfolio-valuation-panel > .mini-cards > :is(:nth-child(2), :nth-child(3)) {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.app-content .portfolio-valuation-warning {
+  padding: 12px 16px;
+  background: var(--warn-soft);
+  color: var(--warn);
+  font-size: 13px;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.holdings-valuation-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+  margin: 12px 0 4px;
+}
+.holdings-valuation-summary > div { padding: 0; background: transparent; }
+.holdings-valuation-summary dd { margin: 2px 0 0; }
+.holding-row { padding-block: 16px; }
+.holding-symbol { font-size: 11px; }
+.ledger-row .ledger-row-title { font-size: 15px; font-weight: 550; }
+.ledger-row-sub, .settings-footnote { font-size: 13px; line-height: 1.45; }
+.ledger-row-date { white-space: nowrap; }
+.ledger-row-amount { font-size: 16px; letter-spacing: -.015em; }
+.holding-figures .ledger-row-amount { font-size: 17px; }
+.ledger-month-heading { margin-top: 24px; }
+.cash-history-table-wrap { box-shadow: none; }
+.cash-history-table-wrap :is(td, th):nth-last-child(-n+3),
+.option-positions-table :is(td, th):nth-child(n+3):nth-child(-n+8) {
+  text-align: right;
+}
+.cash-history-table-wrap td:last-child { font-weight: 600; color: var(--ink); }
+.balance-card.is-zero { opacity: 1; }
+.balance-card.is-zero .balance-card-amount { color: var(--ink-2); font-weight: 400; }
+.performance-twr-chart svg { border: 0; }
+.performance-chart-contributions { stroke-width: 1.5; stroke-dasharray: 5 4; }
+.performance-chart-grid line { stroke: var(--line); }
+.performance-summary-grid { margin-top: 24px; }
+.option-table-wrap { overflow-x: auto; }
+.option-table-wrap table { min-width: 1320px; }
+.option-positions-table :is(th,td):first-child {
+  min-width: 180px;
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  box-shadow: 1px 0 var(--line);
+}
+.option-positions-table :is(th,td):nth-child(6) { min-width: 152px; }
+.option-positions-table .option-mark-estimated { border-radius: 8px; }
+.option-position-card > .secondary-button {
+  width: fit-content;
+  min-height: 44px;
+  justify-self: end;
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+}
+.settings-row { min-height: 56px; }
+.settings-panel input::file-selector-button {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  color: var(--accent);
+  padding: 10px 14px;
+  cursor: pointer;
+  font: inherit;
+}
+@media (max-width: 720px) {
+  .mini-cards { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .mini-cards > div { padding: 12px; }
+  .mini-cards > div:first-child:nth-last-child(3) { grid-column: 1 / -1; }
+  .mini-cards dd { font-size: clamp(15px,4.2vw,18px); }
+  .balance-cards { display: grid; gap: 0; }
+  .balance-cards .balance-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 12px 0;
+    border-radius: 0;
+    border-bottom: 1px solid var(--line);
+    background: transparent;
+  }
+  .balance-card .balance-card-amount { margin: 0; font-size: 18px; }
+  .mobile-bottom-nav {
+    background: color-mix(in srgb, var(--surface) 93%, transparent);
+    backdrop-filter: blur(18px);
+  }
+}
+@media (max-width: 359px) {
+  .mini-cards { grid-template-columns: 1fr; }
+}
+@media (hover: hover) {
+  .ledger-row:hover, .cash-history-table-wrap tbody tr:hover { background: var(--fill); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-row, .desktop-sidebar a, .settings-row button {
+    transition: background-color 140ms ease-out, color 140ms ease-out;
   }
 }
