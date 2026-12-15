@@ -19,8 +19,9 @@ ratios, missing holdings, duplicate symbol/date splits, and imports with the
 split after same-day trades are rejected. Editing and deletion recalculate
 the full timeline and cannot create a later oversell.
 
-Price refreshes do not create split events. Record every split in the held
-period and use ordinary, as-traded historical closes for NAV. Adjusted closes
+A price refresh can add a clean split for a mapped US holding. Record anything
+the check leaves unconfirmed, and use ordinary, as-traded historical closes
+for NAV. Adjusted closes
 remain benchmark-only. Fractional holdings are retained after reverse splits;
 cash paid instead of fractions, mergers, spin-offs, and symbol changes are
 outside this first split flow. Do not model those using a made-up split.
@@ -58,8 +59,16 @@ A row becomes an ordinary `STOCK_SPLIT` only when every check passes:
 
 The event id is `auto-split-<SYMBOL>-<YYYY-MM-DD>`. The note is
 `Auto-applied from Yahoo Finance split data on <check date>.` Hong Kong and
-China A-shares are not detected. The interface does not call the detector yet.
-Undo and the settings screen are a separate change.
+China A-shares are not detected.
+
+A price refresh checks each mapped US symbol at most once every 12 hours. The
+Refresh closing prices button checks immediately. Clean splits are posted and
+listed in a banner that can undo them. Undo remembers that symbol and date in
+this browser so the same row is not posted again. Other rows, including an
+underlying that still has an open option, stay in the notice until you apply
+or ignore them. Settings holds the on/off switch (on by default), the last
+check time, and the ignored list. Those values live in localStorage only.
+The manual form is under Advanced on Add transaction.
 
 ## Storage and backup compatibility
 

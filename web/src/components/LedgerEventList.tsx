@@ -102,7 +102,12 @@ export function LedgerEventList({
                   <>
                     <span className="row-icon" data-icon={ledgerIconForType(event.type)} aria-hidden="true" />
                     <span className="ledger-row-copy">
-                      <span className="ledger-row-title">{eventTitle(event, t)}</span>
+                      <span className="ledger-row-title">
+                        {eventTitle(event, t)}
+                        {event.type === "STOCK_SPLIT" && event.id.startsWith("auto-split-") && (
+                          <span className="auto-split-badge">{t("autoSplit.badge")}</span>
+                        )}
+                      </span>
                       <span className="ledger-row-sub">
                         <span className="ledger-row-date">{event.occurredAt}</span>
                         {describe(event)}

@@ -100,7 +100,7 @@ The Yahoo Worker lives in `workers/yahoo-chart`. Its public endpoint is `https:/
 
 - This remains a non-commercial prototype. Anonymous sample checks do not mean every holding or historical range is covered.
 - Cost basis is moving-average USD cost. FIFO and specific-lot accounting are not implemented.
-- Manual stock splits and reverse splits are supported. The ledger engine can detect clean US splits from Yahoo data; the interface does not apply them yet. Other corporate actions are not.
+- Clean US stock splits and reverse splits can be applied automatically from Yahoo data. Anything uncertain waits for confirmation. The manual form remains under Advanced. Other corporate actions are not.
 - The only return benchmarks are IVV and QQQ.
 - The browser control for importing market-price CSV is still deferred.
 - Yahoo availability can vary by network. Deployment notes still treat in-app Yahoo QA on the hosted sites as pending.
