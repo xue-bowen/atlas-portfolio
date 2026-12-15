@@ -122,4 +122,4 @@ The Yahoo Worker lives in `workers/yahoo-chart`. Its public endpoint is `https:/
 
 ## License
 
-The project source is under the [MIT License](LICENSE). Third-party market data, FX rates, and external website content are not covered by that license.
+The project source is under the [MIT License](LICENSE). The self-hosted Inter font (`web/src/fonts/`) is under the [SIL Open Font License](web/src/fonts/OFL.txt) and is not part of the MIT grant. Third-party market data, FX rates, and external website content are not covered by either license.
