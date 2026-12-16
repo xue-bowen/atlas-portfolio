@@ -73,10 +73,11 @@ Yahoo's split-adjusted Close is converted back to an as-traded historical
 close using the split events for holdings valuation. Adj Close remains
 adjusted for the IVV/QQQ return ratio. Record the corresponding ledger split
 through Add transaction; [split support](STOCK_SPLITS.md) changes quantities
-without inventing income or cash. Price downloads do not create ledger events.
-`getSplits` returns each split from that same cached response (New York
-effective date, numerator, denominator, and raw ratio). It does not write
-the ledger.
+without inventing income or cash. `getSplits` reads each split from that
+same cached response (New York effective date, numerator, denominator, and
+raw ratio) and does not write the ledger by itself. A scheduled split check
+reuses that chart when this refresh already downloaded it, and does not fetch
+merely to watch for a price jump. See [stock splits](STOCK_SPLITS.md).
 
 The adapter checks security identity, exchange, USD currency, asset type,
 ordered trading dates, and positive prices. Today's session is excluded until

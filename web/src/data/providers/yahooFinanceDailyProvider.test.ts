@@ -187,6 +187,18 @@ describe("Yahoo Finance daily prices", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("peeks a chart only after it has already been fetched", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(anonymousSeries())));
+    const provider = new YahooFinanceDailyProvider("/api/yahoo-chart", fetcher, now);
+    expect(provider.peekLoadedChart(ivv)).toBeUndefined();
+    expect(fetcher).not.toHaveBeenCalled();
+    await provider.getSecurityQuote({ security: ivv });
+    expect(provider.peekLoadedChart(ivv)?.closes.map((close) => close.closeUsd)).toEqual([100, 100]);
+    expect(provider.peekLoadedChart(ivv)?.splits).toEqual([]);
+    await provider.getSplits(ivv);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("treats a missing splits object as no splits and still builds the daily series", async () => {
     const body = JSON.parse(JSON.stringify(anonymousSeries())) as { chart: { result: Array<Record<string, unknown>> } };
     delete body.chart.result[0].events;

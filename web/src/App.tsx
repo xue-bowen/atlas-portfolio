@@ -10,6 +10,8 @@ import "./App.css";
 import { CnyNavChart } from "./components/CnyNavChart";
 import { TransactionEditor } from "./components/TransactionEditor";
 import { StockSplitForm } from "./components/StockSplitForm";
+import { AutoSplitFixtureScreen, AutoSplitNotices } from "./components/AutoSplitNotices";
+import { AutoSplitSettings } from "./components/AutoSplitSettings";
 import { UsdTwrChart } from "./components/UsdTwrChart";
 import { UsdCashHistoryTable } from "./components/UsdCashHistoryTable";
 import { LedgerEventList } from "./components/LedgerEventList";
@@ -77,6 +79,16 @@ import { removeLedgerEvent } from "./domain/removeLedgerEvent";
 import { previewLedgerMerge, type LedgerMergePreview } from "./domain/previewLedgerMerge";
 import { completedUsCloseDate } from "./domain/completedUsCloseDate";
 import { addStockSplitEvent } from "./domain/addStockSplitEvent";
+import { buildAutoSplitEvent, type AutoSplitCandidate, type SplitConfirmation } from "./domain/splitCandidates";
+import {
+  ignoreAutoSplit,
+  loadAutoSplitPreferences,
+  restoreAutoSplit,
+  saveAutoSplitPreferences,
+  setAutoSplitEnabled,
+  type AutoSplitPreferences,
+} from "./data/autoSplitPreferences";
+import { autoSplitCheckDate, checkAutoSplits, consecutiveClosesSuggestSplit } from "./data/checkAutoSplits";
 import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
 import { useActiveSection } from "./components/useActiveSection";
@@ -214,7 +226,6 @@ type ExpenseCategory = "ADR_FEE" | "OTHER";
 type TransactionEntryType =
   | "OPTION_TRADE"
   | "OPTION_SETTLEMENT"
-  | "STOCK_SPLIT"
   | "BUY"
   | "SELL"
   | "CNY_DEPOSIT"
@@ -231,7 +242,6 @@ const transactionEntryOptions: Array<{
 }> = [
   { type: "BUY", labelKey: "buy.heading" },
   { type: "SELL", labelKey: "sell.heading" },
-  { type: "STOCK_SPLIT", labelKey: "split.heading" },
   { type: "OPTION_TRADE", labelKey: "options.entry.trade" },
   { type: "OPTION_SETTLEMENT", labelKey: "options.entry.settlement" },
   {
@@ -434,6 +444,14 @@ export default function App() {
   const [editingEventId, setEditingEventId] = useState<string | null>(null);
   const [isMoreNavigationOpen, setIsMoreNavigationOpen] = useState(false);
   const [message, setMessage] = useState<MessageRef | null>(null);
+  const [autoSplitPreferences, setAutoSplitPreferences] = useState<AutoSplitPreferences>(loadAutoSplitPreferences);
+  const autoSplitPreferencesRef = useRef(autoSplitPreferences);
+  useEffect(() => {
+    autoSplitPreferencesRef.current = autoSplitPreferences;
+  }, [autoSplitPreferences]);
+  const autoSplitLock = useRef(false);
+  const forceQuotesAfterSplit = useRef(false);
+  const [appliedSplits, setAppliedSplits] = useState<AutoSplitCandidate[]>([]);
   const [pendingLedgerMerge, setPendingLedgerMerge] = useState<PendingLedgerMerge | null>(null);
   const [ledgerMergeError, setLedgerMergeError] = useState<MessageRef | null>(null);
   const [securityProfileRegistry, setSecurityProfileRegistry] = useState(
@@ -1131,71 +1149,126 @@ export default function App() {
   );
   const canSaveSell = Boolean(projectedSellBalances && sellImpact);
 
+  function commitAutoSplitPreferences(next: AutoSplitPreferences) {
+    saveAutoSplitPreferences(next);
+    autoSplitPreferencesRef.current = next;
+    setAutoSplitPreferences(next);
+  }
+
   const refreshHoldingsQuotes = useCallback(
-    async (forceRefresh: boolean) => {
+    async (forceQuoteRefresh: boolean, forceSplitCheck = false) => {
       const requestId = holdingsQuoteRequestId.current + 1;
       holdingsQuoteRequestId.current = requestId;
 
+      const yahoo = yahooBridgeUrl ? new YahooFinanceDailyProvider(yahooBridgeUrl) : undefined;
       const currentBalances = calculateBalances(ledger);
       const openPositionSymbols = new Set([
-        ...currentBalances.positions.map((position) =>
-          position.symbol.toUpperCase(),
-        ),
+        ...currentBalances.positions.map((position) => position.symbol.toUpperCase()),
         // Underlyings of open options give intrinsic values and moneyness.
         ...currentBalances.optionPositions.map((option) => option.contract.underlying),
       ]);
       const mappedOpenPositions = securityProfileRegistry.profiles.filter(
         (profile) => openPositionSymbols.has(profile.positionSymbol),
       );
-      const loadingStates = Object.fromEntries(
-        mappedOpenPositions.map((profile) => [
-          profile.positionSymbol,
-          { status: "LOADING" as const },
-        ]),
-      );
 
-      setPositionQuoteStates(loadingStates);
+      const loadQuotes = async (quoteForce: boolean) => {
+        if (holdingsQuoteRequestId.current !== requestId) return false;
+        const loadingStates = Object.fromEntries(
+          mappedOpenPositions.map((profile) => [profile.positionSymbol, { status: "LOADING" as const }]),
+        );
+        setPositionQuoteStates(loadingStates);
+        const quoteService = new CachedSecurityQuoteService(
+          holdingsMarketDataCache,
+          yahoo
+            ? new FallbackSecurityQuoteProvider(yahoo, new EastmoneyUsEodProvider())
+            : new EastmoneyUsEodProvider(),
+        );
+        const results = await Promise.all(
+          mappedOpenPositions.map(async (profile) => {
+            try {
+              const resolution = await quoteService.getSecurityQuote(
+                { security: profile.security },
+                { forceRefresh: quoteForce },
+              );
+              return { positionSymbol: profile.positionSymbol, state: { status: "RESOLVED" as const, resolution } };
+            } catch (error) {
+              return {
+                positionSymbol: profile.positionSymbol,
+                state: { status: "ERROR" as const, error: failureRef(error, "errors.securityQuote") },
+              };
+            }
+          }),
+        );
+        if (holdingsQuoteRequestId.current !== requestId) return false;
+        if (quoteForce) forceQuotesAfterSplit.current = false;
+        setPositionQuoteStates(Object.fromEntries(results.map((result) => [result.positionSymbol, result.state])));
+        return true;
+      };
 
-      const quoteService = new CachedSecurityQuoteService(
-        holdingsMarketDataCache,
-        automaticMarketSources().quotes,
-      );
+      if (!(await loadQuotes(forceQuoteRefresh || forceQuotesAfterSplit.current))) return;
 
-      const results = await Promise.all(
-        mappedOpenPositions.map(async (profile) => {
-          try {
-            const resolution = await quoteService.getSecurityQuote(
-              { security: profile.security },
-              { forceRefresh },
-            );
-
-            return {
-              positionSymbol: profile.positionSymbol,
-              state: { status: "RESOLVED" as const, resolution },
-            };
-          } catch (error) {
-            return {
-              positionSymbol: profile.positionSymbol,
-              state: {
-                status: "ERROR" as const,
-                error: failureRef(error, "errors.securityQuote"),
-              },
-            };
+      if (isPersonalLedger && autoSplitPreferencesRef.current.enabled && yahoo && !autoSplitLock.current) {
+        autoSplitLock.current = true;
+        try {
+          const preferencesNow = autoSplitPreferencesRef.current;
+          const held = new Set(currentBalances.positions.map((position) => position.symbol.toUpperCase()));
+          const loadedCharts = new Map<string, { splits: { date: string; numerator: number; denominator: number; rawRatio: string }[]; closes: { date: string; closeUsd: number }[] }>();
+          const earlySymbols: string[] = [];
+          for (const profile of securityProfileRegistry.profiles) {
+            const symbol = profile.positionSymbol.trim().toUpperCase();
+            if (!held.has(symbol)) continue;
+            const peeked = yahoo.peekLoadedChart(profile.security);
+            if (!peeked) continue;
+            loadedCharts.set(symbol, peeked);
+            const checked = preferencesNow.checkedAt[symbol];
+            if (checked && consecutiveClosesSuggestSplit(peeked.closes, autoSplitCheckDate(new Date(checked)))) {
+              earlySymbols.push(symbol);
+            }
           }
-        }),
-      );
-
-      if (holdingsQuoteRequestId.current !== requestId) {
-        return;
+          const outcome = await checkAutoSplits({
+            ledger,
+            profiles: securityProfileRegistry.profiles,
+            provider: yahoo,
+            preferences: preferencesNow,
+            now: new Date(),
+            force: forceSplitCheck,
+            loadedCharts,
+            earlySymbols,
+            accountId: "personal-main",
+          });
+          const preferences = outcome.preferences;
+          if (outcome.applied.length > 0) {
+            if (ledgerWriteInFlight.current) {
+              for (const item of outcome.applied) delete preferences.checkedAt[item.event.symbol.trim().toUpperCase()];
+            } else {
+              ledgerWriteInFlight.current = true;
+              try {
+                const orderedEvents = await personalLedgerStore.write(outcome.ledger);
+                setLedger(orderedEvents);
+                forceQuotesAfterSplit.current = true;
+                setAppliedSplits((current) => {
+                  const ids = new Set(current.map((item) => item.event.id));
+                  return [...current, ...outcome.applied.filter((item) => !ids.has(item.event.id))];
+                });
+              } catch (error) {
+                for (const item of outcome.applied) delete preferences.checkedAt[item.event.symbol.trim().toUpperCase()];
+                setMessage(failureRef(error, "autoSplit.applyFailed"));
+              } finally {
+                ledgerWriteInFlight.current = false;
+              }
+            }
+          }
+          saveAutoSplitPreferences(preferences);
+          autoSplitPreferencesRef.current = preferences;
+          setAutoSplitPreferences(preferences);
+        } finally {
+          autoSplitLock.current = false;
+        }
       }
 
-      setPositionQuoteStates(
-        Object.fromEntries(
-          results.map((result) => [result.positionSymbol, result.state]),
-        ),
-      );
+      if (forceQuotesAfterSplit.current) await loadQuotes(true);
     },
-    [ledger, securityProfileRegistry.profiles],
+    [isPersonalLedger, ledger, securityProfileRegistry.profiles],
   );
 
   useEffect(() => {
@@ -1205,6 +1278,74 @@ export default function App() {
 
     return () => window.clearTimeout(refreshTimer);
   }, [refreshHoldingsQuotes]);
+
+  async function undoAppliedSplit(eventId: string) {
+    const event = ledger.find((item) => item.id === eventId);
+    if (!event || event.type !== "STOCK_SPLIT") return;
+    try {
+      const remaining = removeLedgerEvent(ledger, eventId);
+      if (!await persistLedgerChanges(remaining)) return;
+      commitAutoSplitPreferences(ignoreAutoSplit(autoSplitPreferencesRef.current, event.symbol, event.occurredAt));
+      setAppliedSplits((current) => current.filter((item) => item.event.id !== eventId));
+    } catch (error) {
+      setMessage(failureRef(error, "autoSplit.undoFailed"));
+    }
+  }
+
+  async function applyConfirmedSplit(item: SplitConfirmation) {
+    if (item.newShares === undefined || item.oldShares === undefined) return;
+    const event = buildAutoSplitEvent({
+      symbol: item.symbol,
+      occurredAt: item.date,
+      newShares: item.newShares,
+      oldShares: item.oldShares,
+      accountId: "personal-main",
+      checkedOn: autoSplitCheckDate(new Date()),
+    });
+    try {
+      const next = addStockSplitEvent(ledger, event);
+      forceQuotesAfterSplit.current = true;
+      if (!await persistLedgerChanges(next)) return;
+      const prior = calculateBalances(ledger.filter((entry) => entry.occurredAt < event.occurredAt));
+      const position = prior.positions.find((entry) => entry.symbol.trim().toUpperCase() === item.symbol);
+      const quantity = position?.quantity ?? 0;
+      const afterQuantity = quantity * event.newShares / event.oldShares;
+      setAppliedSplits((current) => current.some((entry) => entry.event.id === event.id) ? current : [...current, {
+        event,
+        before: {
+          quantity, costUsd: position?.costUsd ?? 0, usdCash: prior.usdCash,
+          totalFeesUsd: prior.totalFeesUsd, realizedPnlUsd: prior.realizedPnlUsd,
+        },
+        after: {
+          quantity: afterQuantity, costUsd: position?.costUsd ?? 0, usdCash: prior.usdCash,
+          totalFeesUsd: prior.totalFeesUsd, realizedPnlUsd: prior.realizedPnlUsd,
+        },
+        fractionalShares: Math.abs(afterQuantity - Math.round(afterQuantity)) > 1e-6,
+      }]);
+      const current = autoSplitPreferencesRef.current;
+      commitAutoSplitPreferences({
+        ...current,
+        pendingConfirmations: current.pendingConfirmations.filter((row) => row.symbol !== item.symbol || row.date !== item.date),
+      });
+    } catch (error) {
+      forceQuotesAfterSplit.current = false;
+      setMessage(failureRef(error, "autoSplit.applyFailed"));
+    }
+  }
+
+  function ignorePendingSplit(symbol: string, date: string) {
+    commitAutoSplitPreferences(ignoreAutoSplit(autoSplitPreferencesRef.current, symbol, date));
+  }
+
+  function restoreIgnoredSplit(symbol: string, date: string) {
+    commitAutoSplitPreferences(restoreAutoSplit(autoSplitPreferencesRef.current, symbol, date));
+    void refreshHoldingsQuotes(false);
+  }
+
+  function setAutomaticSplitsEnabled(enabled: boolean) {
+    commitAutoSplitPreferences(setAutoSplitEnabled(autoSplitPreferencesRef.current, enabled));
+    if (enabled) void refreshHoldingsQuotes(false);
+  }
 
   function resetSecurityProfileForm() {
     setProfilePositionSymbol("");
@@ -1892,6 +2033,10 @@ export default function App() {
 
   const activeSection = useActiveSection(ledgerLoadState.status === "READY");
 
+  if (import.meta.env.DEV && window.location.hash === "#preview-auto-splits") {
+    return <AutoSplitFixtureScreen />;
+  }
+
   if (ledgerLoadState.status !== "READY") {
     return (
       <main className="app-shell ledger-load-screen">
@@ -1957,6 +2102,16 @@ export default function App() {
             {t(isPersonalLedger ? "dashboard.personalLedger" : "dashboard.demoLedger")}
           </p>
         </header>
+        <AutoSplitNotices
+          applied={appliedSplits}
+          confirmations={autoSplitPreferences.pendingConfirmations}
+          optionNotices={autoSplitPreferences.pendingNotices}
+          onUndo={(eventId) => void undoAppliedSplit(eventId)}
+          onApply={(item) => void applyConfirmedSplit(item)}
+          onIgnore={ignorePendingSplit}
+          onDismissApplied={() => setAppliedSplits([])}
+          busy={false}
+        />
 
       <section
         id="portfolio"
@@ -2287,18 +2442,6 @@ export default function App() {
                   ))}
                 </select>
               </label>
-
-              {selectedTransactionType === "STOCK_SPLIT" && (
-                <StockSplitForm
-                  ledger={ledger}
-                  initialDate={currentLocalDate()}
-                  onSave={async (event) => {
-                    if (!await persistLedgerChanges(addStockSplitEvent(ledger, event))) return false;
-                    setMessage(messageRef("status.splitSaved"));
-                    return true;
-                  }}
-                />
-              )}
 
               {selectedTransactionType === "OPTION_TRADE" && (
                 <OptionTradeForm
@@ -3685,6 +3828,19 @@ export default function App() {
                   </button>
                 </form>
               )}
+              <details className="transaction-advanced">
+                <summary>{t("autoSplit.advancedSummary")}</summary>
+                <p className="form-footnote">{t("autoSplit.advancedHint")}</p>
+                <StockSplitForm
+                  ledger={ledger}
+                  initialDate={currentLocalDate()}
+                  onSave={async (event) => {
+                    if (!await persistLedgerChanges(addStockSplitEvent(ledger, event))) return false;
+                    setMessage(messageRef("status.splitSaved"));
+                    return true;
+                  }}
+                />
+              </details>
             </div>
           )}
 
@@ -4171,6 +4327,18 @@ export default function App() {
           </div>
         </div>
         <p className="settings-footnote">{t("language.description")}</p>
+        <AutoSplitSettings
+          enabled={autoSplitPreferences.enabled}
+          yahooAvailable={Boolean(yahooBridgeUrl)}
+          lastCheckedAt={autoSplitPreferences.lastCheckedAt}
+          lastFailure={autoSplitPreferences.lastFailure}
+          ignored={autoSplitPreferences.ignored}
+          unmappedCount={autoSplitPreferences.unmappedSymbols.length}
+          onEnabledChange={setAutomaticSplitsEnabled}
+          onCheckNow={() => void refreshHoldingsQuotes(false, true)}
+          onRestore={restoreIgnoredSplit}
+          checkDisabled={!isPersonalLedger}
+        />
         <div className="settings-group">
           <div className="settings-row">
             <button type="button" onClick={exportLedgerBackup}>
