@@ -18,6 +18,7 @@ IDs. Rows may arrive out of date order, but same-day rows retain file order.
 | `type` | Additional required columns |
 | --- | --- |
 | `CNY_DEPOSIT`, `CNY_WITHDRAWAL` | `amountCny` |
+| `USD_DEPOSIT`, `USD_WITHDRAWAL` | `amountUsd` |
 | `FX_TO_USD`, `FX_TO_CNY` | `amountCny`, `amountUsd` |
 | `BUY`, `SELL` | `symbol`, `quantity`, `priceUsd`, `feeUsd` |
 | `STOCK_SPLIT` | `symbol`, `newShares`, `oldShares` (different positive whole numbers) |
@@ -47,6 +48,7 @@ Anonymous example:
 ```csv
 id,occurredAt,accountId,type,amountCny,amountUsd,symbol,quantity,priceUsd,feeUsd,note
 example-deposit,2026-01-02,personal-main,CNY_DEPOSIT,1000,,,,,,Initial funding
+example-usd,2026-01-02,personal-main,USD_DEPOSIT,,500,,,,Overseas USD funding
 example-fx,2026-01-03,personal-main,FX_TO_USD,700,100,,,,,"Example conversion, including bank spread"
 example-buy,2026-01-03,personal-main,BUY,,,IVV,1,80,0.5,Example purchase
 ```

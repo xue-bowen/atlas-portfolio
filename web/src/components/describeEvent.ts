@@ -37,6 +37,10 @@ export function describeEvent(event: LedgerEvent): MessageRef {
       return messageRef("event.deposit", { amount: cny(event.amountCny) });
     case "CNY_WITHDRAWAL":
       return messageRef("event.withdrawal", { amount: cny(event.amountCny) });
+    case "USD_DEPOSIT":
+      return messageRef("event.deposit", { amount: usd(event.amountUsd) });
+    case "USD_WITHDRAWAL":
+      return messageRef("event.withdrawal", { amount: usd(event.amountUsd) });
     case "FX_TO_USD":
       return messageRef("event.exchange", { from: cny(event.amountCny), to: usd(event.amountUsd) });
     case "FX_TO_CNY":
@@ -82,8 +86,10 @@ export function describeEvent(event: LedgerEvent): MessageRef {
 export function ledgerIconForType(type: LedgerEvent["type"]): LedgerIconName {
   switch (type) {
     case "CNY_DEPOSIT":
+    case "USD_DEPOSIT":
       return "deposit";
     case "CNY_WITHDRAWAL":
+    case "USD_WITHDRAWAL":
       return "withdraw";
     case "FX_TO_USD":
     case "FX_TO_CNY":
@@ -121,6 +127,10 @@ export function ledgerRowAmount(event: LedgerEvent): LedgerRowAmount | null {
       return { text: `+${cny(event.amountCny)}`, tone: "in" };
     case "CNY_WITHDRAWAL":
       return { text: `−${cny(event.amountCny)}`, tone: "out" };
+    case "USD_DEPOSIT":
+      return { text: `+${usd(event.amountUsd)}`, tone: "in" };
+    case "USD_WITHDRAWAL":
+      return { text: `−${usd(event.amountUsd)}`, tone: "out" };
     case "FX_TO_USD":
       return { text: `+${usd(event.amountUsd)}`, tone: "in" };
     case "FX_TO_CNY":

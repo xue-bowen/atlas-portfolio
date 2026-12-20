@@ -117,6 +117,36 @@ describe("validateLedgerTimeline", () => {
     ).toThrow("Insufficient cash in USD after BUY on 2026-01-03.");
   });
 
+  it("rejects an intermediate USD shortfall hidden by a later USD deposit", () => {
+    expect(() =>
+      validateLedgerTimeline([
+        {
+          id: "opening-usd",
+          occurredAt: "2026-01-01",
+          accountId: "anonymous",
+          type: "USD_DEPOSIT",
+          amountUsd: 100,
+        },
+        {
+          id: "over-withdrawal",
+          occurredAt: "2026-01-02",
+          accountId: "anonymous",
+          type: "USD_WITHDRAWAL",
+          amountUsd: 150,
+        },
+        {
+          id: "later-usd",
+          occurredAt: "2026-01-03",
+          accountId: "anonymous",
+          type: "USD_DEPOSIT",
+          amountUsd: 100,
+        },
+      ]),
+    ).toThrow(
+      "Insufficient cash in USD after USD_WITHDRAWAL on 2026-01-02.",
+    );
+  });
+
   it("uses source order for same-day dependencies", () => {
     const deposit = validChronology[0];
     const sameDayFx = { ...validChronology[1], occurredAt: "2026-01-02" };

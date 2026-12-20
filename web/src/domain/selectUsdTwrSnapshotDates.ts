@@ -4,6 +4,8 @@ import { isCalendarDate } from "./marketData";
 const EXTERNAL_FLOW_TYPES = new Set<LedgerEvent["type"]>([
   "CNY_DEPOSIT",
   "CNY_WITHDRAWAL",
+  "USD_DEPOSIT",
+  "USD_WITHDRAWAL",
   "IN_KIND_CONTRIBUTION",
 ]);
 

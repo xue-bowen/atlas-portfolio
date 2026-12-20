@@ -5,6 +5,8 @@ export type Currency = "CNY" | "HKD" | "USD";
 export type LedgerEventType =
   | "CNY_DEPOSIT"
   | "CNY_WITHDRAWAL"
+  | "USD_DEPOSIT"
+  | "USD_WITHDRAWAL"
   | "FX_TO_USD"
   | "FX_TO_CNY"
   | "BUY"
@@ -38,6 +40,16 @@ export interface CnyDeposit extends BaseLedgerEvent {
 export interface CnyWithdrawal extends BaseLedgerEvent {
   type: "CNY_WITHDRAWAL";
   amountCny: number;
+}
+
+export interface UsdDeposit extends BaseLedgerEvent {
+  type: "USD_DEPOSIT";
+  amountUsd: number;
+}
+
+export interface UsdWithdrawal extends BaseLedgerEvent {
+  type: "USD_WITHDRAWAL";
+  amountUsd: number;
 }
 
 export interface FxToUsd extends BaseLedgerEvent {
@@ -160,6 +172,8 @@ export type OptionLedgerEvent =
 export type LedgerEvent =
   | CnyDeposit
   | CnyWithdrawal
+  | UsdDeposit
+  | UsdWithdrawal
   | FxToUsd
   | FxToCny
   | SecurityTrade
@@ -183,4 +197,16 @@ export function isOptionEvent(event: LedgerEvent): event is OptionLedgerEvent {
 
 export function isOptionEventType(type: unknown): type is OptionEventType {
   return typeof type === "string" && OPTION_EVENT_TYPES.has(type);
+}
+
+export function isUsdCashFlowEvent(
+  event: LedgerEvent,
+): event is UsdDeposit | UsdWithdrawal {
+  return event.type === "USD_DEPOSIT" || event.type === "USD_WITHDRAWAL";
+}
+
+export function isUsdCashFlowEventType(
+  type: unknown,
+): type is "USD_DEPOSIT" | "USD_WITHDRAWAL" {
+  return type === "USD_DEPOSIT" || type === "USD_WITHDRAWAL";
 }

@@ -158,6 +158,62 @@ describe("calculateUsdTwrSeries", () => {
     expect(events).toEqual(eventsBefore);
   });
 
+  it("treats a native USD deposit as an external flow without distorting return", () => {
+    const events: LedgerEvent[] = [
+      {
+        id: "usd-open",
+        occurredAt: "2026-06-01",
+        accountId: "anonymous",
+        type: "USD_DEPOSIT",
+        amountUsd: 100,
+      },
+      {
+        id: "usd-later",
+        occurredAt: "2026-06-03",
+        accountId: "anonymous",
+        type: "USD_DEPOSIT",
+        amountUsd: 50,
+      },
+    ];
+    const snapshots = calculateDailyPortfolioSnapshots(events, [
+      { date: "2026-06-01", securityMappings: [], securityQuotes: [], usdCnyRate: usdCnyRate("2026-06-01", 7) },
+      { date: "2026-06-02", securityMappings: [], securityQuotes: [], usdCnyRate: usdCnyRate("2026-06-02", 7.2) },
+      { date: "2026-06-03", securityMappings: [], securityQuotes: [], usdCnyRate: usdCnyRate("2026-06-03", 7.2) },
+    ]);
+
+    expect(snapshots[0].externalFlows[0]).toMatchObject({
+      nativeCurrency: "USD",
+      nativeAmount: 100,
+      valueCny: 700,
+    });
+    const result = calculateUsdTwrSeries(snapshots);
+    expect(result[1].periodReturn).toBe(0);
+    expect(result[2].netExternalFlowUsd).toBe(50);
+    expect(result[2].periodReturn).toBe(0);
+    expect(result[2].navUsd).toBeCloseTo(150);
+  });
+
+  it("keeps USD TWR undistorted on a mixed CNY and USD funded ledger", () => {
+    const events: LedgerEvent[] = [
+      { id: "cny", occurredAt: "2026-07-01", accountId: "anonymous", type: "CNY_DEPOSIT", amountCny: 700 },
+      { id: "fx", occurredAt: "2026-07-01", accountId: "anonymous", type: "FX_TO_USD", amountCny: 700, amountUsd: 100 },
+      { id: "usd", occurredAt: "2026-07-02", accountId: "anonymous", type: "USD_DEPOSIT", amountUsd: 50 },
+      { id: "out", occurredAt: "2026-07-03", accountId: "anonymous", type: "USD_WITHDRAWAL", amountUsd: 20 },
+    ];
+    const snapshots = calculateDailyPortfolioSnapshots(events, [
+      { date: "2026-07-01", securityMappings: [], securityQuotes: [], usdCnyRate: usdCnyRate("2026-07-01", 7) },
+      { date: "2026-07-02", securityMappings: [], securityQuotes: [], usdCnyRate: usdCnyRate("2026-07-02", 7) },
+      { date: "2026-07-03", securityMappings: [], securityQuotes: [], usdCnyRate: usdCnyRate("2026-07-03", 7) },
+    ]);
+    const result = calculateUsdTwrSeries(snapshots);
+
+    expect(result[1].netExternalFlowUsd).toBe(50);
+    expect(result[1].periodReturn).toBe(0);
+    expect(result[2].netExternalFlowUsd).toBe(-20);
+    expect(result[2].periodReturn).toBe(0);
+    expect(result[2].navUsd).toBeCloseTo(130);
+  });
+
   it("rejects incomplete, duplicated, and impossible series", () => {
     const first = snapshot("2026-04-01", 100, 7);
     const second = snapshot("2026-04-02", 110, 7);

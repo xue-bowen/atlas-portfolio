@@ -71,6 +71,9 @@ export function getLedgerEditFields(event: LedgerEvent): EditField[] {
     case "CNY_DEPOSIT":
     case "CNY_WITHDRAWAL":
       return [cny];
+    case "USD_DEPOSIT":
+    case "USD_WITHDRAWAL":
+      return [usd];
     case "FX_TO_USD":
     case "FX_TO_CNY":
       return [cny, usd];

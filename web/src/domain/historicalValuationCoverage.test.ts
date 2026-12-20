@@ -42,6 +42,15 @@ describe("selectValuedDateRange", () => {
       .toEqual(["2026-01-16", "2026-01-23"]);
   });
 
+  it("treats a failed USD deposit date as a flow-date break", () => {
+    const events: LedgerEvent[] = [
+      deposit("a", "2026-01-01"),
+      { id: "usd", occurredAt: "2026-01-12", accountId: "anonymous", type: "USD_DEPOSIT", amountUsd: 50 },
+    ];
+    expect(selectValuedDateRange(dates, new Set(["2026-01-12"]), events))
+      .toEqual(["2026-01-01", "2026-01-02", "2026-01-09"]);
+  });
+
   it("returns nothing when no run has two dates", () => {
     expect(selectValuedDateRange(["2026-01-01", "2026-01-02"], new Set(["2026-01-02"]), [deposit("a", "2026-01-02")])).toEqual([]);
   });

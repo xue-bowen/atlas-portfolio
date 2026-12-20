@@ -7,7 +7,7 @@ import { sortLedgerEventsChronologically } from "../domain/sortLedgerEvents";
 import { validateLedgerTimeline } from "../domain/validateLedgerTimeline";
 import { parseSecurityProfiles } from "./securityProfileStorage";
 import { isValidStockSplitRatio } from "../domain/stockSplit";
-import { isOptionEvent } from "../domain/ledger";
+import { isOptionEvent, isUsdCashFlowEventType } from "../domain/ledger";
 import {
   isOptionRight,
   isValidContractCount,
@@ -27,6 +27,8 @@ const BACKUP_APP_NAME = "atlas-portfolio";
 const BACKUP_SCHEMA_VERSION = 3;
 /** Written once the ledger contains an option event; adds option events and `optionMarks`. */
 export const OPTIONS_BACKUP_SCHEMA_VERSION = 4;
+/** Written once the ledger contains a USD deposit or withdrawal. */
+export const USD_CASH_FLOW_BACKUP_SCHEMA_VERSION = 5;
 
 interface PortfolioBackup {
   app: typeof BACKUP_APP_NAME;
@@ -43,6 +45,15 @@ interface OptionsPortfolioBackup {
   ledger: LedgerEvent[];
   securityProfiles: PositionSecurityMapping[];
   optionMarks: OptionMark[];
+}
+
+interface UsdCashFlowPortfolioBackup {
+  app: typeof BACKUP_APP_NAME;
+  schemaVersion: typeof USD_CASH_FLOW_BACKUP_SCHEMA_VERSION;
+  exportedAt: string;
+  ledger: LedgerEvent[];
+  securityProfiles: PositionSecurityMapping[];
+  optionMarks?: OptionMark[];
 }
 
 export interface PortfolioBackupData {
@@ -89,6 +100,10 @@ function isLedgerEvent(value: unknown): value is LedgerEvent {
     case "CNY_DEPOSIT":
     case "CNY_WITHDRAWAL":
       return isPositiveNumber(value.amountCny);
+
+    case "USD_DEPOSIT":
+    case "USD_WITHDRAWAL":
+      return isPositiveNumber(value.amountUsd);
 
     case "FX_TO_USD":
       return (
@@ -192,6 +207,18 @@ function hasOptionData(ledger: unknown[]): boolean {
   );
 }
 
+function hasUsdCashFlowData(ledger: unknown[]): boolean {
+  return ledger.some(
+    (event) => isRecord(event) && isUsdCashFlowEventType(event.type),
+  );
+}
+
+function parseOptionMarks(marks: unknown): OptionMark[] | undefined {
+  const resolved = marks ?? [];
+  if (!Array.isArray(resolved) || !resolved.every(isOptionMark)) return undefined;
+  return resolved;
+}
+
 function parseBackupData(
   parsedBackup: unknown,
 ): PortfolioBackupData | undefined {
@@ -204,9 +231,28 @@ function parseBackupData(
     parsedBackup.app === BACKUP_APP_NAME &&
     Array.isArray(parsedBackup.ledger)
   ) {
+    if (parsedBackup.schemaVersion === USD_CASH_FLOW_BACKUP_SCHEMA_VERSION) {
+      if (hasOptionData(parsedBackup.ledger) || "optionMarks" in parsedBackup) {
+        const marks = parseOptionMarks(parsedBackup.optionMarks);
+        if (!marks) return undefined;
+        return {
+          ledger: parsedBackup.ledger,
+          securityProfiles: parseSecurityProfiles(parsedBackup.securityProfiles),
+          optionMarks: marks,
+        };
+      }
+
+      return {
+        ledger: parsedBackup.ledger,
+        securityProfiles: parseSecurityProfiles(parsedBackup.securityProfiles),
+      };
+    }
+
     if (parsedBackup.schemaVersion === OPTIONS_BACKUP_SCHEMA_VERSION) {
-      const marks = parsedBackup.optionMarks ?? [];
-      if (!Array.isArray(marks) || !marks.every(isOptionMark)) return undefined;
+      // A v4 file cannot contain USD cash-flow events: such a file was not written by Atlas.
+      if (hasUsdCashFlowData(parsedBackup.ledger)) return undefined;
+      const marks = parseOptionMarks(parsedBackup.optionMarks);
+      if (!marks) return undefined;
       return {
         ledger: parsedBackup.ledger,
         securityProfiles: parseSecurityProfiles(parsedBackup.securityProfiles),
@@ -214,8 +260,12 @@ function parseBackupData(
       };
     }
 
-    // A v1–v3 file cannot contain options: such a file was not written by Atlas.
-    if (hasOptionData(parsedBackup.ledger) || "optionMarks" in parsedBackup) {
+    // A v1–v3 file cannot contain options or USD cash flows: such a file was not written by Atlas.
+    if (
+      hasOptionData(parsedBackup.ledger) ||
+      "optionMarks" in parsedBackup ||
+      hasUsdCashFlowData(parsedBackup.ledger)
+    ) {
       return undefined;
     }
 
@@ -262,9 +312,10 @@ export function saveLedger(events: LedgerEvent[]): LedgerEvent[] {
 }
 
 /**
- * Schema v3 while the ledger has no option events (byte-for-byte the format
- * used before options existed); v4, with the marks of contracts in the
- * ledger, once it has one.
+ * Schema v3 while the ledger has no option or USD cash-flow events (byte-for-byte
+ * the format used before those events existed); v4, with the marks of contracts
+ * in the ledger, once it has an option event; v5 once it has a USD deposit or
+ * withdrawal. A v5 file that also has options includes `optionMarks`.
  */
 export function serializePortfolioBackup(
   events: LedgerEvent[],
@@ -272,13 +323,28 @@ export function serializePortfolioBackup(
   optionMarks: readonly OptionMark[] = [],
 ): string {
   const ledger = sortLedgerEventsChronologically(events);
+  const profiles = parseSecurityProfiles(securityProfiles);
+  if (ledger.some((event) => isUsdCashFlowEventType(event.type))) {
+    const backup: UsdCashFlowPortfolioBackup = {
+      app: BACKUP_APP_NAME,
+      schemaVersion: USD_CASH_FLOW_BACKUP_SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      ledger,
+      securityProfiles: profiles,
+      ...(ledger.some(isOptionEvent)
+        ? { optionMarks: marksForLedger(ledger, optionMarks) }
+        : {}),
+    };
+    return JSON.stringify(backup, null, 2);
+  }
+
   if (ledger.some(isOptionEvent)) {
     const backup: OptionsPortfolioBackup = {
       app: BACKUP_APP_NAME,
       schemaVersion: OPTIONS_BACKUP_SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       ledger,
-      securityProfiles: parseSecurityProfiles(securityProfiles),
+      securityProfiles: profiles,
       optionMarks: marksForLedger(ledger, optionMarks),
     };
     return JSON.stringify(backup, null, 2);
@@ -289,7 +355,7 @@ export function serializePortfolioBackup(
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     ledger,
-    securityProfiles: parseSecurityProfiles(securityProfiles),
+    securityProfiles: profiles,
   };
 
   return JSON.stringify(backup, null, 2);

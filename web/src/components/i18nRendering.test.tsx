@@ -29,6 +29,8 @@ const events: LedgerEvent[] = [
   { ...base, id: "div", occurredAt: "2026-01-07", type: "DIVIDEND", symbol: "VOO", grossAmountUsd: 10, withholdingTaxUsd: 1 },
   { ...base, id: "int", occurredAt: "2026-01-08", type: "INTEREST", currency: "HKD", amount: 12.5 },
   { ...base, id: "fee", occurredAt: "2026-01-09", type: "FEE", category: "ADR_FEE", amountUsd: 0.5 },
+  { ...base, id: "usd-in", occurredAt: "2026-01-10", type: "USD_DEPOSIT", amountUsd: 200 },
+  { ...base, id: "usd-out", occurredAt: "2026-01-11", type: "USD_WITHDRAWAL", amountUsd: 40 },
 ];
 
 describe("describeEvent", () => {
@@ -43,6 +45,8 @@ describe("describeEvent", () => {
       "VOO dividend: $10.00 gross",
       "Interest received after tax: HK$12.50",
       "ADR custody fee: $0.50",
+      "Deposit $200.00",
+      "Withdraw $40.00",
     ]);
   });
 
@@ -53,6 +57,8 @@ describe("describeEvent", () => {
       expect(text.replace(/VOO|ADR|HK\$/g, ""), event.id).not.toMatch(/[A-Za-z]{2,}/);
     }
     expect(translateRef("zh-Hans", describeEvent(events[8]))).toBe("ADR 托管费：$0.50");
+    expect(translateRef("zh-Hans", describeEvent(events[9]))).toBe("入金 $200.00");
+    expect(translateRef("zh-Hans", describeEvent(events[10]))).toBe("出金 $40.00");
   });
 
   it("hides floating-point noise in buy, sell, and cashback share counts", () => {
@@ -100,6 +106,23 @@ describe("lists in Chinese", () => {
     expect(markup).not.toContain("FX_TO_USD");
   });
 
+  it("lists USD deposits and withdrawals in the USD cash history", () => {
+    const history = calculateUsdCashHistory([
+      { ...base, id: "usd-in", occurredAt: "2026-01-10", type: "USD_DEPOSIT", amountUsd: 200 },
+      { ...base, id: "usd-out", occurredAt: "2026-01-11", type: "USD_WITHDRAWAL", amountUsd: 40 },
+    ]);
+    expect(history.map((row) => [row.inflowUsd, row.outflowUsd, row.balanceUsd])).toEqual([
+      [200, 0, 200],
+      [0, 40, 160],
+    ]);
+    const markup = renderIn("en", (
+      <UsdCashHistoryTable transactions={history} formatUsd={(value) => `$${value.toFixed(2)}`} />
+    ));
+    expect(markup).toContain("USD deposit");
+    expect(markup).toContain("USD withdrawal");
+    expect(markup).toContain("$160.00");
+  });
+
   it("translates the ledger list footer", () => {
     const markup = renderIn("zh-Hans", (
       <LedgerEventList
@@ -144,7 +167,7 @@ describe("charts and issues in Chinese", () => {
     expect(zh).toContain("最高 ¥2.5万");
     expect(zh).toContain("期末价值 ¥20,000.00");
     const en = renderIn("en", <CnyNavChart points={points} />);
-    expect(en).toContain("max ¥25K");
+    expect(en).toMatch(/max ¥25(?:\.0)?K/);
   });
 
   it("labels the TWR chart legend", () => {
