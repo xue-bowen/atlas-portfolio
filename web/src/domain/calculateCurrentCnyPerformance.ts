@@ -2,14 +2,20 @@ import {
   calculateCnyXirrFromCashFlows,
   type CnyXirrCashFlow,
 } from "./calculateCnyXirr";
-import type { LedgerEvent } from "./ledger";
+import { isUsdCashFlowEvent, type LedgerEvent } from "./ledger";
 
 export type CurrentCnyPerformanceUnavailableReason =
   | "NAV_UNAVAILABLE"
   | "IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE"
+  | "USD_CASH_FLOW_VALUE_UNAVAILABLE"
   | "XIRR_UNAVAILABLE";
 
 export interface InKindContributionCnyValue {
+  eventId: string;
+  valueCny: number;
+}
+
+export interface UsdCashFlowCnyValue {
   eventId: string;
   valueCny: number;
 }
@@ -31,6 +37,7 @@ interface CurrentCnyPerformanceInput {
   asOfDate: string;
   navCny?: number;
   inKindContributionValuesCny?: readonly InKindContributionCnyValue[];
+  usdCashFlowValuesCny?: readonly UsdCashFlowCnyValue[];
 }
 
 interface DailyExternalFlowTotals {
@@ -68,6 +75,32 @@ function createDailyTotals(): DailyExternalFlowTotals {
   };
 }
 
+function collectCnyValues(
+  values: readonly { eventId: string; valueCny: number }[] | undefined,
+  knownIds: ReadonlySet<string>,
+  unknownLabel: string,
+  duplicateLabel: string,
+  invalidLabel: string,
+): Map<string, number> {
+  const collected = new Map<string, number>();
+
+  for (const value of values ?? []) {
+    if (!knownIds.has(value.eventId)) {
+      throw new Error(`${unknownLabel} ${value.eventId}.`);
+    }
+    if (collected.has(value.eventId)) {
+      throw new Error(`${duplicateLabel} ${value.eventId} appears more than once.`);
+    }
+    if (!Number.isFinite(value.valueCny) || value.valueCny <= 0) {
+      throw new Error(`${invalidLabel} ${value.eventId} must be positive.`);
+    }
+
+    collected.set(value.eventId, value.valueCny);
+  }
+
+  return collected;
+}
+
 export function calculateCurrentCnyPerformance(
   input: CurrentCnyPerformanceInput,
 ): CurrentCnyPerformanceSummary {
@@ -83,38 +116,34 @@ export function calculateCurrentCnyPerformance(
   const inKindEvents = input.events.filter(
     (event) => event.type === "IN_KIND_CONTRIBUTION",
   );
-  const inKindEventIds = new Set(inKindEvents.map((event) => event.id));
-  const inKindValues = new Map<string, number>();
-
-  for (const value of input.inKindContributionValuesCny ?? []) {
-    if (!inKindEventIds.has(value.eventId)) {
-      throw new Error(
-        `In-kind contribution value references unknown event ${value.eventId}.`,
-      );
-    }
-    if (inKindValues.has(value.eventId)) {
-      throw new Error(
-        `In-kind contribution value for ${value.eventId} appears more than once.`,
-      );
-    }
-    if (!Number.isFinite(value.valueCny) || value.valueCny <= 0) {
-      throw new Error(
-        `In-kind contribution value for ${value.eventId} must be positive.`,
-      );
-    }
-
-    inKindValues.set(value.eventId, value.valueCny);
-  }
+  const usdCashFlowEvents = input.events.filter(isUsdCashFlowEvent);
+  const inKindValues = collectCnyValues(
+    input.inKindContributionValuesCny,
+    new Set(inKindEvents.map((event) => event.id)),
+    "In-kind contribution value references unknown event",
+    "In-kind contribution value for",
+    "In-kind contribution value for",
+  );
+  const usdCashFlowValues = collectCnyValues(
+    input.usdCashFlowValuesCny,
+    new Set(usdCashFlowEvents.map((event) => event.id)),
+    "USD cash-flow value references unknown event",
+    "USD cash-flow value for",
+    "USD cash-flow value for",
+  );
 
   const totalsByDate = new Map<string, DailyExternalFlowTotals>();
   let cumulativeExternalCashContributionsCny = 0;
   let cumulativeExternalWithdrawalsCny = 0;
   let missingInKindContributionValue = false;
+  let missingUsdCashFlowValue = false;
 
   for (const event of input.events) {
     if (
       event.type !== "CNY_DEPOSIT" &&
       event.type !== "CNY_WITHDRAWAL" &&
+      event.type !== "USD_DEPOSIT" &&
+      event.type !== "USD_WITHDRAWAL" &&
       event.type !== "IN_KIND_CONTRIBUTION"
     ) {
       continue;
@@ -137,6 +166,18 @@ export function calculateCurrentCnyPerformance(
     } else if (event.type === "CNY_WITHDRAWAL") {
       totals.withdrawalsCny += event.amountCny;
       cumulativeExternalWithdrawalsCny += event.amountCny;
+    } else if (event.type === "USD_DEPOSIT" || event.type === "USD_WITHDRAWAL") {
+      const valueCny = usdCashFlowValues.get(event.id);
+
+      if (valueCny === undefined) {
+        missingUsdCashFlowValue = true;
+      } else if (event.type === "USD_DEPOSIT") {
+        totals.cashContributionsCny += valueCny;
+        cumulativeExternalCashContributionsCny += valueCny;
+      } else {
+        totals.withdrawalsCny += valueCny;
+        cumulativeExternalWithdrawalsCny += valueCny;
+      }
     } else {
       const valueCny = inKindValues.get(event.id);
 
@@ -158,7 +199,11 @@ export function calculateCurrentCnyPerformance(
     unavailableReasons.push("IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE");
   }
 
-  if (missingInKindContributionValue) {
+  if (missingUsdCashFlowValue) {
+    unavailableReasons.push("USD_CASH_FLOW_VALUE_UNAVAILABLE");
+  }
+
+  if (missingInKindContributionValue || missingUsdCashFlowValue) {
     unavailableReasons.push("XIRR_UNAVAILABLE");
     return {
       asOfDate: input.asOfDate,

@@ -51,6 +51,35 @@ describe("forms in Chinese", () => {
     expect(markup).toContain('value="0.006100000000000001"');
   });
 
+  it("edits a USD deposit amount in dollars", () => {
+    const usdDeposit: LedgerEvent = {
+      id: "usd-in",
+      accountId: "anonymous",
+      occurredAt: "2026-01-04",
+      type: "USD_DEPOSIT",
+      amountUsd: 250,
+    };
+    const markup = renderIn("en", (
+      <TransactionEditor event={usdDeposit} ledger={[usdDeposit]} onSave={noop} onCancel={() => undefined} />
+    ));
+    expect(markup).toContain("USD deposit");
+    expect(markup).toContain("Amount (USD)");
+    expect(markup).toContain('value="250"');
+    expect(markup).toContain("$250.00 → $250.00");
+  });
+
+  it("labels a USD withdrawal editor in Chinese", () => {
+    const funded: LedgerEvent[] = [
+      { id: "usd-in", accountId: "anonymous", occurredAt: "2026-01-04", type: "USD_DEPOSIT", amountUsd: 250 },
+      { id: "usd-out", accountId: "anonymous", occurredAt: "2026-01-05", type: "USD_WITHDRAWAL", amountUsd: 40 },
+    ];
+    const markup = renderIn("zh-Hans", (
+      <TransactionEditor event={funded[1]} ledger={funded} onSave={noop} onCancel={() => undefined} />
+    ));
+    expect(markup).toContain('value="美元出金"');
+    expect(markup).toContain("金额（美元）");
+  });
+
   it("keeps the English editor wording", () => {
     const markup = renderIn("en", (
       <TransactionEditor event={ledger[2]} ledger={ledger} onSave={noop} onCancel={() => undefined} />

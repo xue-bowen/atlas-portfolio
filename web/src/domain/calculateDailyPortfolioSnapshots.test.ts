@@ -136,6 +136,37 @@ describe("external flow classification", () => {
     ]);
   });
 
+  it("classifies USD deposits and withdrawals as native USD cash flows", () => {
+    expect(classifyExternalFlow({
+      id: "usd-in",
+      occurredAt: "2026-02-01",
+      accountId: "anonymous",
+      type: "USD_DEPOSIT",
+      amountUsd: 80,
+    })).toEqual({
+      eventId: "usd-in",
+      occurredAt: "2026-02-01",
+      category: "CASH_CONTRIBUTION",
+      direction: "CONTRIBUTION",
+      nativeCurrency: "USD",
+      nativeAmount: 80,
+    });
+    expect(classifyExternalFlow({
+      id: "usd-out",
+      occurredAt: "2026-02-02",
+      accountId: "anonymous",
+      type: "USD_WITHDRAWAL",
+      amountUsd: 15,
+    })).toEqual({
+      eventId: "usd-out",
+      occurredAt: "2026-02-02",
+      category: "CASH_WITHDRAWAL",
+      direction: "WITHDRAWAL",
+      nativeCurrency: "USD",
+      nativeAmount: 15,
+    });
+  });
+
   it("keeps every internal ledger event outside the external-flow boundary", () => {
     const internalEvents: LedgerEvent[] = [
       events[1],
@@ -328,6 +359,6 @@ describe("daily portfolio snapshots", () => {
           securityQuotes: [],
         },
       ]),
-    ).toThrow(/requires a USD\/CNY rate to value an in-kind contribution/);
+    ).toThrow(/requires a USD\/CNY rate to value a USD external flow/);
   });
 });

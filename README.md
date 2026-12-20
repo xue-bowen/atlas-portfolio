@@ -10,7 +10,7 @@ The source repository is https://github.com/xue-bowen/atlas-portfolio.
 
 ## Features
 
-- CNY deposits and withdrawals, CNY-to-USD and USD-to-CNY conversion, USD security buys and sells, cash and reinvested dividends, after-tax interest in USD, HKD, and CNY, USD expenses, in-kind cashback share contributions, and manual stock splits or reverse splits.
+- CNY and USD deposits and withdrawals, CNY-to-USD and USD-to-CNY conversion, USD security buys and sells, cash and reinvested dividends, after-tax interest in USD, HKD, and CNY, USD expenses, in-kind cashback share contributions, and manual stock splits or reverse splits.
 - Open positions with moving-average USD cost, realized USD P&L, CNY/USD/HKD cash balances, and holdings valuation from saved security profiles.
 - Performance summary: CNY net asset value, net contributions, total CNY P&L, annualized CNY XIRR (ACTUAL/365), and USD time-weighted return.
 - Growth charts under **Historical portfolio performance**, calculated automatically after the ledger and security profiles are ready. They show CNY portfolio value and USD TWR, with IVV and QQQ comparison lines when adjusted closes exist. **Recalculate** runs the calculation again. The last result stays in the browser so the charts reappear after a refresh; if the ledger has changed, a **Stale** badge appears while it updates. If some dates cannot be valued, the longest usable range is plotted as **Partial history**, and problems are grouped by kind and security rather than listed once per date.
@@ -58,7 +58,7 @@ Quotes and FX rates are for reference. When required data is missing, the app sh
 
 In **Settings → Local backup**:
 
-- **Export JSON backup** downloads the local ledger events and security profiles (and, once the ledger has options, manual option marks as schema v4). It does not include the market-data cache or the saved chart result.
+- **Export JSON backup** downloads the local ledger events and security profiles (schema v4 once the ledger has options, schema v5 once it has a USD deposit or withdrawal). It does not include the market-data cache or the saved chart result.
 - **Import JSON backup** replaces the current ledger and security profiles completely.
 - **Merge transactions** previews and merges an Atlas JSON backup, a raw event array, or a [generic CSV](docs/CSV_IMPORT.md). Events with the same ID are skipped; conflicting IDs or an invalid resulting timeline are rejected. Security profiles in a merge file are not merged.
 

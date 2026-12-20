@@ -65,10 +65,10 @@ function valueFlowUsd(
     !(
       (cashContribution &&
         flow.direction === "CONTRIBUTION" &&
-        flow.nativeCurrency === "CNY") ||
+        (flow.nativeCurrency === "CNY" || flow.nativeCurrency === "USD")) ||
       (cashWithdrawal &&
         flow.direction === "WITHDRAWAL" &&
-        flow.nativeCurrency === "CNY") ||
+        (flow.nativeCurrency === "CNY" || flow.nativeCurrency === "USD")) ||
       (inKindContribution &&
         flow.direction === "CONTRIBUTION" &&
         flow.nativeCurrency === "USD")

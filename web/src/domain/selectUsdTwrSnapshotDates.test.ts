@@ -11,6 +11,8 @@ describe("selectUsdTwrSnapshotDates", () => {
       { id: "conversion", occurredAt: "2026-01-06", accountId: "anonymous", type: "FX_TO_USD", amountCny: 7, amountUsd: 1 },
       { id: "withdrawal", occurredAt: "2026-01-07", accountId: "anonymous", type: "CNY_WITHDRAWAL", amountCny: 5 },
       { id: "cashback", occurredAt: "2026-01-13", accountId: "anonymous", type: "IN_KIND_CONTRIBUTION", symbol: "TEST", quantity: 0.1, priceUsd: 1, source: "CASHBACK_REWARD", currency: "USD" },
+      { id: "usd-deposit", occurredAt: "2026-01-08", accountId: "anonymous", type: "USD_DEPOSIT", amountUsd: 20 },
+      { id: "usd-withdrawal", occurredAt: "2026-01-12", accountId: "anonymous", type: "USD_WITHDRAWAL", amountUsd: 5 },
     ];
     const before = structuredClone(events);
 
@@ -18,7 +20,9 @@ describe("selectUsdTwrSnapshotDates", () => {
       "2026-01-01", // first ledger date
       "2026-01-02", // Friday close
       "2026-01-07", // withdrawal
+      "2026-01-08", // USD deposit
       "2026-01-09", // Friday close
+      "2026-01-12", // USD withdrawal
       "2026-01-13", // in-kind contribution
       "2026-01-14", // latest completed close
     ]);

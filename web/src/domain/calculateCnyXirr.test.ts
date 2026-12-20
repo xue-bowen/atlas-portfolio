@@ -155,6 +155,15 @@ describe("calculateCnyXirr", () => {
     ).toThrow(/positive and one negative/);
   });
 
+  it("uses translated USD cash-flow totals from snapshots", () => {
+    const result = calculateCnyXirr([
+      snapshot("2025-01-01", 7_000, 7_000),
+      snapshot("2026-01-01", 7_700),
+    ]);
+
+    expect(result.annualRate).toBeCloseTo(0.1, 9);
+  });
+
   it("rejects a series without a root in the supported range", () => {
     expect(() =>
       calculateCnyXirr([

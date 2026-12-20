@@ -27,6 +27,18 @@ function getUsdCashMovement(
   event: LedgerEvent,
 ): UsdCashMovement | undefined {
   switch (event.type) {
+    case "USD_DEPOSIT":
+      return {
+        amountUsd: event.amountUsd,
+        description: messageRef("cashHistory.usdDeposit"),
+      };
+
+    case "USD_WITHDRAWAL":
+      return {
+        amountUsd: -event.amountUsd,
+        description: messageRef("cashHistory.usdWithdrawal"),
+      };
+
     case "FX_TO_USD":
       return {
         amountUsd: event.amountUsd,

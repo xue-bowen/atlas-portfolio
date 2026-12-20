@@ -259,11 +259,11 @@ const transactionEntryOptions: Array<{
   { type: "OPTION_SETTLEMENT", labelKey: "options.entry.settlement" },
   {
     type: "CNY_DEPOSIT",
-    labelKey: "eventType.CNY_DEPOSIT",
+    labelKey: "deposit.heading",
   },
   {
     type: "CNY_WITHDRAWAL",
-    labelKey: "eventType.CNY_WITHDRAWAL",
+    labelKey: "withdrawal.heading",
   },
   {
     type: "FX_TO_USD",
@@ -345,6 +345,14 @@ function inKindContributionInputKey(
   return `${event.occurredAt}:${event.quantity}:${event.priceUsd}`;
 }
 
+function usdCashFlowInputKey(
+  event: Extract<LedgerEvent, { type: "USD_DEPOSIT" | "USD_WITHDRAWAL" }>,
+): string {
+  return `${event.occurredAt}:${event.amountUsd}`;
+}
+
+type CashFlowCurrency = "CNY" | "USD";
+
 export default function App() {
   const { t, tRef, tNodes, fmt } = useI18n();
   const joinWithAnd = (items: readonly string[]): string =>
@@ -358,9 +366,11 @@ export default function App() {
   const ledgerWriteInFlight = useRef(false);
   const [depositDate, setDepositDate] = useState(currentLocalDate);
   const [depositAmount, setDepositAmount] = useState("");
+  const [depositCurrency, setDepositCurrency] = useState<CashFlowCurrency>("CNY");
   const [depositNote, setDepositNote] = useState("");
   const [withdrawalDate, setWithdrawalDate] = useState(currentLocalDate);
   const [withdrawalAmount, setWithdrawalAmount] = useState("");
+  const [withdrawalCurrency, setWithdrawalCurrency] = useState<CashFlowCurrency>("CNY");
   const [withdrawalNote, setWithdrawalNote] = useState("");
   const [fxDate, setFxDate] = useState(currentLocalDate);
   const [fxAmountCny, setFxAmountCny] = useState("");
@@ -442,6 +452,9 @@ export default function App() {
   const [inKindContributionValueStates, setInKindContributionValueStates] =
     useState<InKindContributionValueStates>({});
   const inKindContributionValueRequestId = useRef(0);
+  const [usdCashFlowValueStates, setUsdCashFlowValueStates] =
+    useState<InKindContributionValueStates>({});
+  const usdCashFlowValueRequestId = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -593,6 +606,78 @@ export default function App() {
     };
   }, [ledger]);
 
+  useEffect(() => {
+    const requestId = usdCashFlowValueRequestId.current + 1;
+    usdCashFlowValueRequestId.current = requestId;
+    const usdCashFlows = ledger.filter(
+      (event): event is Extract<LedgerEvent, { type: "USD_DEPOSIT" | "USD_WITHDRAWAL" }> =>
+        event.type === "USD_DEPOSIT" || event.type === "USD_WITHDRAWAL",
+    );
+    const loadTimer = window.setTimeout(() => {
+      if (usdCashFlows.length === 0) {
+        setUsdCashFlowValueStates({});
+        return;
+      }
+
+      setUsdCashFlowValueStates(
+        Object.fromEntries(
+          usdCashFlows.map((event) => [
+            event.id,
+            {
+              status: "LOADING",
+              inputKey: usdCashFlowInputKey(event),
+            },
+          ]),
+        ),
+      );
+
+      void Promise.all(
+        usdCashFlows.map(async (event) => {
+          try {
+            const resolution = await valuationFxService.getFxRate({
+              pair: { baseCurrency: "USD", quoteCurrency: "CNY" },
+              date: event.occurredAt,
+            });
+            return {
+              eventId: event.id,
+              state: {
+                status: "RESOLVED" as const,
+                inputKey: usdCashFlowInputKey(event),
+                valueCny: event.amountUsd * resolution.rate.rate,
+              },
+            };
+          } catch (error) {
+            return {
+              eventId: event.id,
+              state: {
+                status: "ERROR" as const,
+                inputKey: usdCashFlowInputKey(event),
+                error: failureRef(error, "errors.historicalFx"),
+              },
+            };
+          }
+        }),
+      ).then((results) => {
+        if (usdCashFlowValueRequestId.current !== requestId) {
+          return;
+        }
+
+        setUsdCashFlowValueStates(
+          Object.fromEntries(
+            results.map((result) => [result.eventId, result.state]),
+          ),
+        );
+      });
+    }, 0);
+
+    return () => {
+      window.clearTimeout(loadTimer);
+      if (usdCashFlowValueRequestId.current === requestId) {
+        usdCashFlowValueRequestId.current += 1;
+      }
+    };
+  }, [ledger]);
+
   const balances = calculateBalances(ledger);
   const batchImportBalances = pendingLedgerMerge
     ? calculateBalances(pendingLedgerMerge.preview.ledger)
@@ -694,11 +779,41 @@ export default function App() {
       state.status === "ERROR" &&
       currentInKindContributionInputKeys.get(eventId) === state.inputKey,
   );
+  const currentUsdCashFlowInputKeys = new Map(
+    ledger.flatMap((event) =>
+      event.type === "USD_DEPOSIT" || event.type === "USD_WITHDRAWAL"
+        ? [[event.id, usdCashFlowInputKey(event)] as const]
+        : [],
+    ),
+  );
+  const resolvedUsdCashFlowValues = Object.entries(
+    usdCashFlowValueStates,
+  ).flatMap(([eventId, state]) =>
+    state.status === "RESOLVED" &&
+    currentUsdCashFlowInputKeys.get(eventId) === state.inputKey
+      ? [{ eventId, valueCny: state.valueCny }]
+      : [],
+  );
+  const isUsdCashFlowValueLoading = Object.entries(
+    usdCashFlowValueStates,
+  ).some(
+    ([eventId, state]) =>
+      state.status === "LOADING" &&
+      currentUsdCashFlowInputKeys.get(eventId) === state.inputKey,
+  );
+  const hasUsdCashFlowValueError = Object.entries(
+    usdCashFlowValueStates,
+  ).some(
+    ([eventId, state]) =>
+      state.status === "ERROR" &&
+      currentUsdCashFlowInputKeys.get(eventId) === state.inputKey,
+  );
   const currentCnyPerformance = calculateCurrentCnyPerformance({
     events: ledger,
     asOfDate: performanceAsOfDate,
     navCny: portfolioValuation.totalPortfolioValueCny,
     inKindContributionValuesCny: resolvedInKindContributionValues,
+    usdCashFlowValuesCny: resolvedUsdCashFlowValues,
   });
   const securityQuoteDates = holdingsValuation.valuedPositions
     .map((position) => position.quote.marketTimestamp.slice(0, 10))
@@ -761,50 +876,76 @@ export default function App() {
   const selectedLedgerEvent = ledger.find(
     (event) => event.id === selectedLedgerEventId,
   );
-  const previewDepositAmountCny = Number(depositAmount);
+  const previewDepositAmount = Number(depositAmount);
   const isDepositPreviewComplete =
     Boolean(depositDate) &&
-    Number.isFinite(previewDepositAmountCny) &&
-    previewDepositAmountCny > 0;
+    Number.isFinite(previewDepositAmount) &&
+    previewDepositAmount > 0;
   const projectedDepositBalances = isDepositPreviewComplete
     ? calculateBalances([
         ...ledger,
-        {
-          id: "deposit-preview",
-          occurredAt: depositDate,
-          accountId: "personal-main",
-          type: "CNY_DEPOSIT",
-          amountCny: previewDepositAmountCny,
-        },
+        depositCurrency === "USD"
+          ? {
+              id: "deposit-preview",
+              occurredAt: depositDate,
+              accountId: "personal-main",
+              type: "USD_DEPOSIT",
+              amountUsd: previewDepositAmount,
+            }
+          : {
+              id: "deposit-preview",
+              occurredAt: depositDate,
+              accountId: "personal-main",
+              type: "CNY_DEPOSIT",
+              amountCny: previewDepositAmount,
+            },
       ])
     : undefined;
   const canSaveDeposit = Boolean(
     projectedDepositBalances &&
-      Number.isFinite(projectedDepositBalances.cnyCash),
+      Number.isFinite(
+        depositCurrency === "USD"
+          ? projectedDepositBalances.usdCash
+          : projectedDepositBalances.cnyCash,
+      ),
   );
-  const previewWithdrawalAmountCny = Number(withdrawalAmount);
+  const previewWithdrawalAmount = Number(withdrawalAmount);
   const isWithdrawalPreviewComplete =
     Boolean(withdrawalDate) &&
-    Number.isFinite(previewWithdrawalAmountCny) &&
-    previewWithdrawalAmountCny > 0;
+    Number.isFinite(previewWithdrawalAmount) &&
+    previewWithdrawalAmount > 0;
   const projectedWithdrawalBalances = isWithdrawalPreviewComplete
     ? calculateBalances([
         ...ledger,
-        {
-          id: "withdrawal-preview",
-          occurredAt: withdrawalDate,
-          accountId: "personal-main",
-          type: "CNY_WITHDRAWAL",
-          amountCny: previewWithdrawalAmountCny,
-        },
+        withdrawalCurrency === "USD"
+          ? {
+              id: "withdrawal-preview",
+              occurredAt: withdrawalDate,
+              accountId: "personal-main",
+              type: "USD_WITHDRAWAL",
+              amountUsd: previewWithdrawalAmount,
+            }
+          : {
+              id: "withdrawal-preview",
+              occurredAt: withdrawalDate,
+              accountId: "personal-main",
+              type: "CNY_WITHDRAWAL",
+              amountCny: previewWithdrawalAmount,
+            },
       ])
     : undefined;
+  const withdrawalCashBalance =
+    withdrawalCurrency === "USD" ? balances.usdCash : balances.cnyCash;
   const withdrawalExceedsCash =
     isWithdrawalPreviewComplete &&
-    previewWithdrawalAmountCny > balances.cnyCash;
+    previewWithdrawalAmount > withdrawalCashBalance;
   const canSaveWithdrawal = Boolean(
     projectedWithdrawalBalances &&
-      Number.isFinite(projectedWithdrawalBalances.cnyCash) &&
+      Number.isFinite(
+        withdrawalCurrency === "USD"
+          ? projectedWithdrawalBalances.usdCash
+          : projectedWithdrawalBalances.cnyCash,
+      ) &&
       !withdrawalExceedsCash,
   );
   const previewFxAmountCny = Number(fxAmountCny);
@@ -1501,21 +1642,30 @@ export default function App() {
   async function addCnyDeposit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const amountCny = Number(depositAmount);
+    const amount = Number(depositAmount);
 
     if (!canSaveDeposit) {
-      setMessage(messageRef("status.invalidCnyAmount"));
+      setMessage(messageRef("status.invalidCashAmount"));
       return;
     }
 
-    const deposit: LedgerEvent = {
-      id: createLedgerEventId("deposit"),
-      occurredAt: depositDate,
-      accountId: "personal-main",
-      type: "CNY_DEPOSIT",
-      amountCny,
-      note: depositNote.trim() || undefined,
-    };
+    const deposit: LedgerEvent = depositCurrency === "USD"
+      ? {
+          id: createLedgerEventId("deposit"),
+          occurredAt: depositDate,
+          accountId: "personal-main",
+          type: "USD_DEPOSIT",
+          amountUsd: amount,
+          note: depositNote.trim() || undefined,
+        }
+      : {
+          id: createLedgerEventId("deposit"),
+          occurredAt: depositDate,
+          accountId: "personal-main",
+          type: "CNY_DEPOSIT",
+          amountCny: amount,
+          note: depositNote.trim() || undefined,
+        };
 
     if (!await persistLedgerChanges([...ledger, deposit])) {
       return;
@@ -1528,26 +1678,34 @@ export default function App() {
   async function addCnyWithdrawal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const amountCny = Number(withdrawalAmount);
-
     if (!isWithdrawalPreviewComplete) {
-      setMessage(messageRef("status.invalidCnyAmount"));
+      setMessage(messageRef("status.invalidCashAmount"));
       return;
     }
 
     if (!canSaveWithdrawal) {
-      setMessage(messageRef("status.withdrawalExceedsCash"));
+      setMessage(messageRef("status.withdrawalExceedsCash", { currency: withdrawalCurrency }));
       return;
     }
 
-    const withdrawal: LedgerEvent = {
-      id: createLedgerEventId("withdrawal"),
-      occurredAt: withdrawalDate,
-      accountId: "personal-main",
-      type: "CNY_WITHDRAWAL",
-      amountCny,
-      note: withdrawalNote.trim() || undefined,
-    };
+    const amount = Number(withdrawalAmount);
+    const withdrawal: LedgerEvent = withdrawalCurrency === "USD"
+      ? {
+          id: createLedgerEventId("withdrawal"),
+          occurredAt: withdrawalDate,
+          accountId: "personal-main",
+          type: "USD_WITHDRAWAL",
+          amountUsd: amount,
+          note: withdrawalNote.trim() || undefined,
+        }
+      : {
+          id: createLedgerEventId("withdrawal"),
+          occurredAt: withdrawalDate,
+          accountId: "personal-main",
+          type: "CNY_WITHDRAWAL",
+          amountCny: amount,
+          note: withdrawalNote.trim() || undefined,
+        };
 
     if (!await persistLedgerChanges([...ledger, withdrawal])) {
       return;
@@ -2851,7 +3009,7 @@ export default function App() {
                 >
                   <div className="transaction-flow-heading">
                     <span>{t("form.step2")}</span>
-                    <h3>{t("eventType.CNY_DEPOSIT")}</h3>
+                    <h3>{t("deposit.heading")}</h3>
                   </div>
 
                   <fieldset>
@@ -2879,7 +3037,19 @@ export default function App() {
                     <legend>{t("form.cashFlow")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        {t("deposit.amount")}
+                        {t("form.currency")}
+                        <select
+                          value={depositCurrency}
+                          onChange={(event) =>
+                            setDepositCurrency(event.target.value as CashFlowCurrency)
+                          }
+                        >
+                          <option value="CNY">CNY</option>
+                          <option value="USD">USD</option>
+                        </select>
+                      </label>
+                      <label>
+                        {t("deposit.amount", { currency: depositCurrency })}
                         <input
                           type="number"
                           min="0.01"
@@ -2891,10 +3061,6 @@ export default function App() {
                           placeholder={t("form.example", { value: "1000" })}
                           required
                         />
-                      </label>
-                      <label>
-                        {t("form.currency")}
-                        <input value="CNY" readOnly />
                       </label>
                     </div>
                   </fieldset>
@@ -2927,14 +3093,20 @@ export default function App() {
                     {projectedDepositBalances ? (
                       <dl>
                         <div>
-                          <dt>{t("eventType.CNY_DEPOSIT")}</dt>
-                          <dd>+{cny.format(previewDepositAmountCny)}</dd>
+                          <dt>{t(depositCurrency === "USD" ? "eventType.USD_DEPOSIT" : "eventType.CNY_DEPOSIT")}</dt>
+                          <dd>+{currencyFormatters[depositCurrency].format(previewDepositAmount)}</dd>
                         </div>
                         <div>
-                          <dt>{t("common.cnyCash")}</dt>
+                          <dt>{t(depositCurrency === "USD" ? "common.usdCash" : "common.cnyCash")}</dt>
                           <dd>
-                            {cny.format(balances.cnyCash)} →{" "}
-                            {cny.format(projectedDepositBalances.cnyCash)}
+                            {currencyFormatters[depositCurrency].format(
+                              depositCurrency === "USD" ? balances.usdCash : balances.cnyCash,
+                            )} →{" "}
+                            {currencyFormatters[depositCurrency].format(
+                              depositCurrency === "USD"
+                                ? projectedDepositBalances.usdCash
+                                : projectedDepositBalances.cnyCash,
+                            )}
                           </dd>
                         </div>
                         <div>
@@ -2960,7 +3132,7 @@ export default function App() {
                 >
                   <div className="transaction-flow-heading">
                     <span>{t("form.step2")}</span>
-                    <h3>{t("eventType.CNY_WITHDRAWAL")}</h3>
+                    <h3>{t("withdrawal.heading")}</h3>
                   </div>
 
                   <fieldset>
@@ -2988,7 +3160,19 @@ export default function App() {
                     <legend>{t("form.cashFlow")}</legend>
                     <div className="transaction-form-grid">
                       <label>
-                        {t("withdrawal.amount")}
+                        {t("form.currency")}
+                        <select
+                          value={withdrawalCurrency}
+                          onChange={(event) =>
+                            setWithdrawalCurrency(event.target.value as CashFlowCurrency)
+                          }
+                        >
+                          <option value="CNY">CNY</option>
+                          <option value="USD">USD</option>
+                        </select>
+                      </label>
+                      <label>
+                        {t("withdrawal.amount", { currency: withdrawalCurrency })}
                         <input
                           type="number"
                           min="0.01"
@@ -3000,10 +3184,6 @@ export default function App() {
                           placeholder={t("form.example", { value: "500" })}
                           required
                         />
-                      </label>
-                      <label>
-                        {t("form.currency")}
-                        <input value="CNY" readOnly />
                       </label>
                     </div>
                   </fieldset>
@@ -3036,14 +3216,20 @@ export default function App() {
                     {projectedWithdrawalBalances ? (
                       <dl>
                         <div>
-                          <dt>{t("eventType.CNY_WITHDRAWAL")}</dt>
-                          <dd>{cny.format(-previewWithdrawalAmountCny)}</dd>
+                          <dt>{t(withdrawalCurrency === "USD" ? "eventType.USD_WITHDRAWAL" : "eventType.CNY_WITHDRAWAL")}</dt>
+                          <dd>{currencyFormatters[withdrawalCurrency].format(-previewWithdrawalAmount)}</dd>
                         </div>
                         <div>
-                          <dt>{t("common.cnyCash")}</dt>
+                          <dt>{t(withdrawalCurrency === "USD" ? "common.usdCash" : "common.cnyCash")}</dt>
                           <dd>
-                            {cny.format(balances.cnyCash)} →{" "}
-                            {cny.format(projectedWithdrawalBalances.cnyCash)}
+                            {currencyFormatters[withdrawalCurrency].format(
+                              withdrawalCurrency === "USD" ? balances.usdCash : balances.cnyCash,
+                            )} →{" "}
+                            {currencyFormatters[withdrawalCurrency].format(
+                              withdrawalCurrency === "USD"
+                                ? projectedWithdrawalBalances.usdCash
+                                : projectedWithdrawalBalances.cnyCash,
+                            )}
                           </dd>
                         </div>
                         <div>
@@ -3056,7 +3242,7 @@ export default function App() {
                     )}
                     {withdrawalExceedsCash && (
                       <p className="transaction-impact-warning" role="alert">
-                        {t("withdrawal.exceedsCash")}
+                        {t("withdrawal.exceedsCash", { currency: withdrawalCurrency })}
                       </p>
                     )}
                   </section>
@@ -4035,7 +4221,13 @@ export default function App() {
                     : reason === "IN_KIND_CONTRIBUTION_VALUE_UNAVAILABLE" &&
                         hasInKindContributionValueError
                       ? t("performance.inKindError")
-                      : t(performanceUnavailableReasonKey(reason))}
+                      : reason === "USD_CASH_FLOW_VALUE_UNAVAILABLE" &&
+                          isUsdCashFlowValueLoading
+                        ? t("performance.usdCashFlowLoading")
+                        : reason === "USD_CASH_FLOW_VALUE_UNAVAILABLE" &&
+                            hasUsdCashFlowValueError
+                          ? t("performance.usdCashFlowError")
+                          : t(performanceUnavailableReasonKey(reason))}
                 </li>
               ))}
             </ul>
@@ -4191,7 +4383,7 @@ export default function App() {
             <dt>{t("performance.netContributions")}</dt>
             <dd>
               {currentCnyPerformance.cumulativeNetContributionsCny === undefined
-                ? isInKindContributionValueLoading
+                ? isInKindContributionValueLoading || isUsdCashFlowValueLoading
                   ? t("common.loading")
                   : t("common.unavailable")
                 : cny.format(
@@ -4200,12 +4392,16 @@ export default function App() {
             </dd>
             <small>
               {t("performance.contributionsBreakdown", {
-                cash: cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
+                cash: currentCnyPerformance.unavailableReasons.includes("USD_CASH_FLOW_VALUE_UNAVAILABLE")
+                  ? t("performance.pending")
+                  : cny.format(currentCnyPerformance.cumulativeExternalCashContributionsCny),
                 inKind:
                   currentCnyPerformance.cumulativeExternalInKindContributionsCny === undefined
                     ? t("performance.pending")
                     : cny.format(currentCnyPerformance.cumulativeExternalInKindContributionsCny),
-                withdrawals: cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
+                withdrawals: currentCnyPerformance.unavailableReasons.includes("USD_CASH_FLOW_VALUE_UNAVAILABLE")
+                  ? t("performance.pending")
+                  : cny.format(currentCnyPerformance.cumulativeExternalWithdrawalsCny),
               })}
             </small>
           </div>

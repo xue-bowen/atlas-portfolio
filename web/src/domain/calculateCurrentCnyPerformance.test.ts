@@ -101,6 +101,76 @@ describe("calculateCurrentCnyPerformance", () => {
     expect(result.xirrAnnualRate).toBeUndefined();
   });
 
+  it("translates USD deposits and withdrawals with dated CNY values", () => {
+    const usdEvents: LedgerEvent[] = [
+      {
+        id: "usd-deposit",
+        type: "USD_DEPOSIT",
+        occurredAt: "2025-01-01",
+        accountId: "test",
+        amountUsd: 1_000,
+      },
+      {
+        id: "usd-withdrawal",
+        type: "USD_WITHDRAWAL",
+        occurredAt: "2025-07-01",
+        accountId: "test",
+        amountUsd: 100,
+      },
+    ];
+
+    const result = calculateCurrentCnyPerformance({
+      events: usdEvents,
+      asOfDate: "2026-01-01",
+      navCny: 6_500,
+      usdCashFlowValuesCny: [
+        { eventId: "usd-deposit", valueCny: 7_000 },
+        { eventId: "usd-withdrawal", valueCny: 720 },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      navCny: 6_500,
+      cumulativeExternalCashContributionsCny: 7_000,
+      cumulativeExternalWithdrawalsCny: 720,
+      cumulativeExternalInKindContributionsCny: 0,
+      cumulativeNetContributionsCny: 6_280,
+      totalPnlCny: 220,
+      unavailableReasons: [],
+    });
+    expect(result.xirrAnnualRate).toBeTypeOf("number");
+  });
+
+  it("keeps CNY cash totals visible while a USD cash-flow value is missing", () => {
+    const result = calculateCurrentCnyPerformance({
+      events: [
+        events[0],
+        {
+          id: "usd-deposit",
+          type: "USD_DEPOSIT",
+          occurredAt: "2025-03-01",
+          accountId: "test",
+          amountUsd: 500,
+        },
+      ],
+      asOfDate: "2026-01-01",
+      navCny: 1_210,
+    });
+
+    expect(result).toMatchObject({
+      navCny: 1_210,
+      cumulativeExternalCashContributionsCny: 1_000,
+      cumulativeExternalWithdrawalsCny: 0,
+      unavailableReasons: [
+        "USD_CASH_FLOW_VALUE_UNAVAILABLE",
+        "XIRR_UNAVAILABLE",
+      ],
+    });
+    expect(result.cumulativeNetContributionsCny).toBeUndefined();
+    expect(result.totalPnlCny).toBeUndefined();
+    expect(result.xirrAnnualRate).toBeUndefined();
+  });
+
   it("rejects stale or invalid contribution valuations and early as-of dates", () => {
     expect(() =>
       calculateCurrentCnyPerformance({

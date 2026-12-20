@@ -215,6 +215,8 @@ describe("event-specific editing", () => {
     { ...base, id: "legacy-interest", type: "INTEREST", amountUsd: 3 },
     { ...base, id: "interest", type: "INTEREST", currency: "HKD", amount: 3 },
     { ...base, id: "fee", type: "FEE", category: "ADR_FEE", amountUsd: 1 },
+    { ...base, id: "usd-deposit", type: "USD_DEPOSIT", amountUsd: 200 },
+    { ...base, id: "usd-withdrawal", type: "USD_WITHDRAWAL", amountUsd: 25 },
   ];
 
   it.each(events)(
@@ -235,6 +237,8 @@ describe("event-specific editing", () => {
       amount: 7,
     });
     expect(() => edit(events[9], { currency: "EUR" })).toThrow(/currency/i);
+    expect(edit(events[11], { amountUsd: "180" })).toMatchObject({ type: "USD_DEPOSIT", amountUsd: 180 });
+    expect(edit(events[12], { amountUsd: "20" })).toMatchObject({ type: "USD_WITHDRAWAL", amountUsd: 20 });
   });
 
   it("retains cashback provenance and USD currency", () => {

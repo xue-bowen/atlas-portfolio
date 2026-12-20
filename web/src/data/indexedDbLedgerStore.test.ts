@@ -37,6 +37,21 @@ describe("IndexedDbLedgerStore", () => {
     await reopened.close();
   });
 
+  it("stores USD deposits and withdrawals without changing the IndexedDB container version", async () => {
+    const { name, store } = testStore();
+    const events: LedgerEvent[] = [
+      { id: "usd-in", occurredAt: "2026-01-01", accountId: "anonymous", type: "USD_DEPOSIT", amountUsd: 500 },
+      { id: "usd-out", occurredAt: "2026-01-02", accountId: "anonymous", type: "USD_WITHDRAWAL", amountUsd: 125 },
+    ];
+
+    expect(await store.write(events)).toEqual(events);
+    await store.close();
+
+    const reopened = new IndexedDbLedgerStore(name);
+    expect(await reopened.read()).toEqual(events);
+    await reopened.close();
+  });
+
   it("rejects an invalid backfill without replacing the previous ledger", async () => {
     const { store } = testStore();
     const deposit: LedgerEvent = {

@@ -99,6 +99,14 @@ export function calculateBalances(
         cnyCash -= event.amountCny;
         break;
 
+      case "USD_DEPOSIT":
+        usdCash += event.amountUsd;
+        break;
+
+      case "USD_WITHDRAWAL":
+        usdCash -= event.amountUsd;
+        break;
+
       case "FX_TO_USD":
         cnyCash -= event.amountCny;
         usdCash += event.amountUsd;

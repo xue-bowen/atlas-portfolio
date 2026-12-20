@@ -142,6 +142,28 @@ export function classifyExternalFlow(
         nativeAmount: event.amountCny,
       };
 
+    case "USD_DEPOSIT":
+      assertPositiveAmount(event.amountUsd, "USD deposit amount");
+      return {
+        eventId: event.id,
+        occurredAt: event.occurredAt,
+        category: "CASH_CONTRIBUTION",
+        direction: "CONTRIBUTION",
+        nativeCurrency: "USD",
+        nativeAmount: event.amountUsd,
+      };
+
+    case "USD_WITHDRAWAL":
+      assertPositiveAmount(event.amountUsd, "USD withdrawal amount");
+      return {
+        eventId: event.id,
+        occurredAt: event.occurredAt,
+        category: "CASH_WITHDRAWAL",
+        direction: "WITHDRAWAL",
+        nativeCurrency: "USD",
+        nativeAmount: event.amountUsd,
+      };
+
     case "IN_KIND_CONTRIBUTION": {
       assertPositiveAmount(event.quantity, "In-kind contribution quantity");
       assertPositiveAmount(event.priceUsd, "In-kind contribution price");
@@ -173,7 +195,7 @@ function valueExternalFlows(
 
     if (flow.nativeCurrency === "USD" && usdCnyRate === undefined) {
       throw new Error(
-        `${flow.occurredAt} requires a USD/CNY rate to value an in-kind contribution.`,
+        `${flow.occurredAt} requires a USD/CNY rate to value a USD external flow.`,
       );
     }
 

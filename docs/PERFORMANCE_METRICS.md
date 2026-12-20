@@ -11,6 +11,8 @@ activity.
 |---|---|---|
 | `CNY_DEPOSIT` | External cash contribution | Recorded CNY amount |
 | `CNY_WITHDRAWAL` | External cash withdrawal | Recorded CNY amount |
+| `USD_DEPOSIT` | External cash contribution | Recorded USD amount, translated with that date's USD/CNY valuation rate for CNY metrics |
+| `USD_WITHDRAWAL` | External cash withdrawal | Recorded USD amount, translated with that date's USD/CNY valuation rate for CNY metrics |
 | `IN_KIND_CONTRIBUTION` | External non-cash contribution | Quantity multiplied by entry USD price, translated with that date's USD/CNY valuation rate |
 | FX, buy, sell, dividend, interest, and fee events | Internal portfolio activity | No external flow |
 
@@ -21,7 +23,7 @@ plus in-kind contributions minus withdrawals.
 ## Snapshot dates
 
 Historical performance values the portfolio on the first ledger date, on every
-external-flow date (CNY deposits, CNY withdrawals, and in-kind contributions),
+external-flow date (CNY and USD deposits and withdrawals, and in-kind contributions),
 on one Friday close per week, and on the latest completed close. Trades and
 internal cash movements do not change time-weighted return, so they do not need
 their own valuation; this keeps long ledgers to roughly one valuation per week.
@@ -112,10 +114,11 @@ reports the series as ambiguous instead of silently choosing one result.
 The current Performance summary can calculate a terminal view before historical
 snapshots are persisted. It uses the complete current CNY valuation as ending
 NAV, groups CNY deposits and withdrawals by their ledger dates, and translates
-each in-kind contribution with its dated USD/CNY rate. Internal trades, FX,
-income, and expenses remain outside the investor cash-flow list. If current NAV
-or a dated in-kind-contribution rate is unavailable, Atlas keeps independent
-cash-flow totals visible but does not show the dependent total P&L or XIRR. This
+each USD deposit, USD withdrawal, and in-kind contribution with its dated
+USD/CNY rate. Internal trades, FX, income, and expenses remain outside the
+investor cash-flow list. If current NAV or a dated USD/CNY rate for an in-kind
+contribution or USD cash flow is unavailable, Atlas keeps independent cash-flow
+totals visible but does not show the dependent total P&L or XIRR. This
 terminal view does not create substitute historical NAV points; TWR and charts
 still require real dated valuations.
 
@@ -129,7 +132,8 @@ and securities within the same portfolio boundary. A missing or invalid rate
 blocks the series; a partial portfolio value is never substituted.
 
 Each CNY deposit or withdrawal is translated at its snapshot date's USD/CNY
-rate. An in-kind share contribution uses its entry USD value. For each date,
+rate. A USD deposit or withdrawal uses its recorded USD amount. An in-kind
+share contribution uses its entry USD value. For each date,
 same-day flows retain their classification but are summed into one signed USD
 net flow. FX, trades, dividends, interest, and fees remain internal.
 

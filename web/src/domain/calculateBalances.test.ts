@@ -88,6 +88,28 @@ describe("calculateBalances", () => {
     expect(result.usdCash).toBe(30);
   });
 
+  it("adds USD deposits to USD cash and leaves CNY cash unchanged", () => {
+    const result = calculateBalances([
+      {
+        id: "usd-deposit",
+        occurredAt: "2026-01-01",
+        accountId: "test",
+        type: "USD_DEPOSIT",
+        amountUsd: 1_250.5,
+      },
+      {
+        id: "usd-withdrawal",
+        occurredAt: "2026-01-02",
+        accountId: "test",
+        type: "USD_WITHDRAWAL",
+        amountUsd: 250.5,
+      },
+    ]);
+
+    expect(result.usdCash).toBe(1_000);
+    expect(result.cnyCash).toBe(0);
+  });
+
   it("rejects a sale that exceeds the chronological position", () => {
     expect(() =>
       calculateBalances([
