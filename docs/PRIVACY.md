@@ -46,14 +46,16 @@ The browser makes direct HTTPS requests to third-party market-data services:
 | --- | --- | --- |
 | Frankfurter (`api.frankfurter.dev`) | Currency pairs and requested dates | Reference FX rates for valuation |
 | Eastmoney (`push2his.eastmoney.com`) | Mapped security symbols and requested dates/ranges | Ordinary US holdings closes and adjusted IVV/QQQ benchmark history |
-| Yahoo Finance bridge (local `/api/yahoo-chart`, or configured Cloudflare Worker host) | Mapped security symbol | Current/historical US daily closes and adjusted benchmark prices; the bridge contacts `query1.finance.yahoo.com` |
+| Yahoo Finance bridge (local `/api/yahoo-chart`, or configured Cloudflare Worker host) | Mapped security symbol, or a ticker typed for Buy, in-kind contribution, import, or security-profile Auto-fill | Current/historical US daily closes, adjusted benchmark prices, and security type/exchange lookup; the bridge contacts `query1.finance.yahoo.com` |
 | TradingView (`tradingview.com`) | A symbol in the opened URL, only after clicking a chart link | External market chart |
 | Elbstream (`api.elbstream.com`) | Holding ticker in the logo image URL | Company and ETF logos on the holdings list |
 
 Those services can see the request and ordinary network metadata such as the
-browser's IP address. A mapped security symbol may reveal an interest in that
-security; the app does not send transaction quantities, account IDs, or a full
-portfolio to these services. Logo requests go to Elbstream with
+browser's IP address. A mapped security symbol, or a ticker entered for lookup,
+may reveal an interest in that security; the app does not send transaction
+quantities, account IDs, or a full portfolio to these services. Lookup uses the
+same Yahoo bridge as quote refresh and does not add a new host. Logo requests
+go to Elbstream with
 `referrerPolicy="no-referrer"` so the image host receives the ticker without
 the Atlas page URL. If a logo is missing or fails to load, the holdings list
 keeps a local ticker monogram and does not retry other logo hosts. Review each
