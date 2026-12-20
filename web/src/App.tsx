@@ -55,6 +55,15 @@ import { YahooFinanceDailyProvider } from "./data/providers/yahooFinanceDailyPro
 import { FallbackSecurityQuoteProvider } from "./data/providers/fallbackSecurityQuoteProvider";
 import { FrankfurterFxProvider } from "./data/providers/frankfurterFxProvider";
 import {
+  historicalPositionSymbolsFromLedger,
+  lookupUnmappedSecurityProfiles,
+  mergeLookedUpProfiles,
+} from "./data/autoSaveSecurityProfiles";
+import {
+  lookupYahooSecurity,
+  type YahooSecurityLookupResult,
+} from "./data/yahooSecurityLookup";
+import {
   clearSecurityProfiles,
   loadSecurityProfileRegistry,
   saveSecurityProfiles,
@@ -91,6 +100,10 @@ import {
 } from "./data/autoSplitPreferences";
 import { autoSplitCheckDate, checkAutoSplits, consecutiveClosesSuggestSplit } from "./data/checkAutoSplits";
 import { LanguageToggle } from "./components/LanguageToggle";
+import {
+  SecurityProfileForm,
+  type SecurityProfileLookupStatus,
+} from "./components/SecurityProfileForm";
 import { NavLinks } from "./components/navigation";
 import { useActiveSection } from "./components/useActiveSection";
 import { describeEvent } from "./components/describeEvent";
@@ -414,6 +427,11 @@ export default function App() {
   const [profileExchange, setProfileExchange] = useState("");
   const [profileAssetType, setProfileAssetType] =
     useState<MarketDataAssetType>("STOCK");
+  const [profileLookupStatus, setProfileLookupStatus] =
+    useState<SecurityProfileLookupStatus>("idle");
+  const [profileLookupName, setProfileLookupName] = useState<string>();
+  const profileLookupRequestId = useRef(0);
+  const securityProfileRegistryRef = useRef(securityProfileRegistry);
   const [positionQuoteStates, setPositionQuoteStates] =
     useState<PositionQuoteStates>({});
   const holdingsQuoteRequestId = useRef(0);
@@ -1299,11 +1317,64 @@ export default function App() {
     if (enabled) void refreshHoldingsQuotes(false);
   }
 
+  function commitSecurityProfileRegistry(
+    registry: typeof securityProfileRegistry,
+  ) {
+    securityProfileRegistryRef.current = registry;
+    setSecurityProfileRegistry(registry);
+  }
+
+  function resetProfileLookup() {
+    profileLookupRequestId.current += 1;
+    setProfileLookupStatus("idle");
+    setProfileLookupName(undefined);
+  }
+
   function resetSecurityProfileForm() {
     setProfilePositionSymbol("");
     setProfileProviderSymbol("");
     setProfileExchange("");
     setProfileAssetType("STOCK");
+    resetProfileLookup();
+  }
+
+  function applyLookupResult(result: YahooSecurityLookupResult) {
+    if (result.status === "mapped") {
+      setProfileExchange(result.mapping.security.exchange);
+      setProfileAssetType(result.mapping.security.assetType);
+      setProfileLookupName(result.mapping.name);
+      setProfileLookupStatus("filled");
+      return;
+    }
+    setProfileLookupName(undefined);
+    setProfileLookupStatus(
+      result.status === "unsupported"
+        ? "unsupported"
+        : result.reason === "NO_BRIDGE"
+          ? "unavailable"
+          : "failed",
+    );
+  }
+
+  async function lookupProfileForm(symbol = profileProviderSymbol) {
+    const requestId = profileLookupRequestId.current + 1;
+    profileLookupRequestId.current = requestId;
+    const trimmed = symbol.trim();
+    if (!trimmed) {
+      setProfileLookupStatus("idle");
+      setProfileLookupName(undefined);
+      return;
+    }
+    if (!yahooBridgeUrl) {
+      setProfileLookupStatus("unavailable");
+      setProfileLookupName(undefined);
+      return;
+    }
+    setProfileLookupStatus("lookingUp");
+    setProfileLookupName(undefined);
+    const result = await lookupYahooSecurity(trimmed, yahooBridgeUrl);
+    if (profileLookupRequestId.current !== requestId) return;
+    applyLookupResult(result);
   }
 
   function selectProfilePosition(positionSymbol: string) {
@@ -1313,11 +1384,41 @@ export default function App() {
       (profile) => profile.positionSymbol === positionSymbol,
     );
 
-    setProfileProviderSymbol(
-      existingProfile?.security.symbol ?? positionSymbol,
-    );
+    const providerSymbol = existingProfile?.security.symbol ?? positionSymbol;
+    setProfileProviderSymbol(providerSymbol);
     setProfileExchange(existingProfile?.security.exchange ?? "");
     setProfileAssetType(existingProfile?.security.assetType ?? "STOCK");
+    resetProfileLookup();
+    if (!existingProfile && providerSymbol) {
+      void lookupProfileForm(providerSymbol);
+    }
+  }
+
+  async function autoSaveUnmappedProfiles(symbols: readonly string[]): Promise<number> {
+    if (!yahooBridgeUrl) return 0;
+    const registry = securityProfileRegistryRef.current;
+    if (registry.status === "INVALID") return 0;
+
+    const additions = await lookupUnmappedSecurityProfiles(
+      symbols,
+      registry.profiles,
+      (symbol) => lookupYahooSecurity(symbol, yahooBridgeUrl),
+    );
+    if (additions.length === 0) return 0;
+
+    const latest = securityProfileRegistryRef.current;
+    if (latest.status === "INVALID") return 0;
+    const nextProfiles = mergeLookedUpProfiles(latest.profiles, additions);
+    const addedCount = nextProfiles.length - latest.profiles.length;
+    if (addedCount === 0) return 0;
+
+    try {
+      const savedProfiles = saveSecurityProfiles(nextProfiles);
+      commitSecurityProfileRegistry({ status: "LOADED", profiles: savedProfiles });
+      return addedCount;
+    } catch {
+      return 0;
+    }
   }
 
   function saveSecurityProfile(event: FormEvent<HTMLFormElement>) {
@@ -1353,11 +1454,8 @@ export default function App() {
 
     try {
       const savedProfiles = saveSecurityProfiles(nextProfiles);
-
-      setSecurityProfileRegistry({
-        status: "LOADED",
-        profiles: savedProfiles,
-      });
+      commitSecurityProfileRegistry({ status: "LOADED", profiles: savedProfiles });
+      resetProfileLookup();
       setMessage(messageRef("status.profileSaved", { symbol: positionSymbol }));
     } catch (error) {
       setMessage(failureRef(error, "status.profileSaveFailedUnknown", "status.profileSaveFailed"));
@@ -1388,7 +1486,7 @@ export default function App() {
       const emptyLedger = await personalLedgerStore.write([]);
       window.localStorage.setItem(LEDGER_MIGRATION_MARKER_KEY, "true");
       clearSecurityProfiles();
-      setSecurityProfileRegistry({ status: "EMPTY", profiles: [] });
+      commitSecurityProfileRegistry({ status: "EMPTY", profiles: [] });
       resetSecurityProfileForm();
       setEditingEventId(null);
       setSelectedLedgerEventId(null);
@@ -1551,6 +1649,11 @@ export default function App() {
     setBuyFeeUsd("0");
     setBuyNote("");
     setMessage(messageRef("status.buySaved"));
+    void autoSaveUnmappedProfiles([symbol]).then((count) => {
+      if (count > 0) {
+        setMessage(messageRef("status.buySavedWithProfile", { symbol }));
+      }
+    });
   }
 
   async function addSell(event: FormEvent<HTMLFormElement>) {
@@ -1658,6 +1761,11 @@ export default function App() {
     setMessage(
       messageRef("status.cashbackSaved"),
     );
+    void autoSaveUnmappedProfiles([symbol]).then((count) => {
+      if (count > 0) {
+        setMessage(messageRef("status.cashbackSavedWithProfile", { symbol }));
+      }
+    });
   }
 
   async function addDividend(event: FormEvent<HTMLFormElement>) {
@@ -1854,13 +1962,13 @@ export default function App() {
         const importedProfiles = saveSecurityProfiles(
           importedBackup.securityProfiles,
         );
-        setSecurityProfileRegistry({
+        commitSecurityProfileRegistry({
           status: "LOADED",
           profiles: importedProfiles,
         });
       } else {
         clearSecurityProfiles();
-        setSecurityProfileRegistry({ status: "EMPTY", profiles: [] });
+        commitSecurityProfileRegistry({ status: "EMPTY", profiles: [] });
       }
       resetSecurityProfileForm();
       setEditingEventId(null);
@@ -1874,6 +1982,17 @@ export default function App() {
           profiles: importedBackup.securityProfiles.length,
         }),
       );
+      void autoSaveUnmappedProfiles(
+        historicalPositionSymbolsFromLedger(importedBackup.ledger),
+      ).then((count) => {
+        if (count > 0) {
+          setMessage(messageRef("status.importedWithProfiles", {
+            events: importedBackup.ledger.length,
+            profiles: importedBackup.securityProfiles.length,
+            count,
+          }));
+        }
+      });
     } catch (error) {
       setMessage(failureRef(error, "status.importFailedUnknown", "status.importFailed"));
     } finally {
@@ -1925,6 +2044,17 @@ export default function App() {
     setPendingLedgerMerge(null);
     setLedgerMergeError(null);
     setMessage(messageRef("status.merged", { added: merged.added.length, skipped: merged.skippedCount }));
+    void autoSaveUnmappedProfiles(
+      historicalPositionSymbolsFromLedger(merged.added),
+    ).then((count) => {
+      if (count > 0) {
+        setMessage(messageRef("status.mergedWithProfiles", {
+          added: merged.added.length,
+          skipped: merged.skippedCount,
+          count,
+        }));
+      }
+    });
   }
 
   function openTransactionEntry() {
@@ -4349,76 +4479,31 @@ export default function App() {
                 })}
               </ul>
 
-              <form
-                className="security-profile-form"
+              <SecurityProfileForm
+                historicalPositionSymbols={historicalPositionSymbols}
+                openPositionSymbols={openPositionSymbols}
+                positionSymbol={profilePositionSymbol}
+                providerSymbol={profileProviderSymbol}
+                exchange={profileExchange}
+                assetType={profileAssetType}
+                lookupStatus={profileLookupStatus}
+                lookupName={profileLookupName}
+                lookupEnabled={Boolean(yahooBridgeUrl)}
+                onSelectPosition={selectProfilePosition}
+                onProviderSymbolChange={(symbol) => {
+                  setProfileProviderSymbol(symbol);
+                  resetProfileLookup();
+                }}
+                onProviderSymbolBlur={() => {
+                  void lookupProfileForm();
+                }}
+                onExchangeChange={setProfileExchange}
+                onAssetTypeChange={setProfileAssetType}
+                onAutoFill={() => {
+                  void lookupProfileForm();
+                }}
                 onSubmit={saveSecurityProfile}
-              >
-                <label htmlFor="profile-position-symbol">
-                  {t("profiles.position")}
-                  <select
-                    id="profile-position-symbol"
-                    value={profilePositionSymbol}
-                    onChange={(event) =>
-                      selectProfilePosition(event.target.value)
-                    }
-                    required
-                  >
-                    <option value="">{t("profiles.selectPosition")}</option>
-                    {historicalPositionSymbols.map((symbol) => (
-                      <option key={symbol} value={symbol}>
-                        {openPositionSymbols.has(symbol) ? symbol : t("profiles.closedOption", { symbol })}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label htmlFor="profile-provider-symbol">
-                  {t("profiles.providerSymbol")}
-                  <input
-                    id="profile-provider-symbol"
-                    value={profileProviderSymbol}
-                    onChange={(event) =>
-                      setProfileProviderSymbol(event.target.value)
-                    }
-                    placeholder={t("form.example", { value: "VOO" })}
-                    required
-                  />
-                </label>
-
-                <label htmlFor="profile-exchange">
-                  {t("profiles.exchange")}
-                  <input
-                    id="profile-exchange"
-                    value={profileExchange}
-                    onChange={(event) => setProfileExchange(event.target.value)}
-                    placeholder={t("form.example", { value: "NYSE ARCA" })}
-                    required
-                  />
-                </label>
-
-                <label htmlFor="profile-asset-type">
-                  {t("profiles.assetType")}
-                  <select
-                    id="profile-asset-type"
-                    value={profileAssetType}
-                    onChange={(event) =>
-                      setProfileAssetType(
-                        event.target.value as MarketDataAssetType,
-                      )
-                    }
-                  >
-                    <option value="STOCK">{t("assetType.STOCK")}</option>
-                    <option value="ETF">{t("assetType.ETF")}</option>
-                  </select>
-                </label>
-
-                <label htmlFor="profile-currency">
-                  {t("profiles.quoteCurrency")}
-                  <input id="profile-currency" value="USD" readOnly />
-                </label>
-
-                <button type="submit">{t("profiles.save")}</button>
-              </form>
+              />
             </>
           )}
           </div>

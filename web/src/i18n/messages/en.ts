@@ -485,7 +485,7 @@ export const en = {
   profiles: {
     heading: "Security profiles",
     intro:
-      "Map every security held now or in the past to its market-data identifier. Historical mappings support past portfolio valuation. This does not change transactions, cash, cost, or holdings. Quote currency is currently fixed to USD.",
+      "Map every security held now or in the past to its market-data identifier. Historical mappings support past portfolio valuation. This does not change transactions, cash, cost, or holdings. Quote currency is currently fixed to USD. When the Yahoo Finance bridge is available, Atlas can fill exchange and asset type from the market-data symbol. You can still edit or enter those fields manually.",
     invalid:
       "The saved security profiles could not be read: {error} Saving a valid profile will replace the invalid registry.",
     needsPurchase: "Add a security purchase before creating a profile.",
@@ -500,6 +500,15 @@ export const en = {
     assetType: "Asset type",
     quoteCurrency: "Quote currency",
     save: "Save security profile",
+    autoFill: "Auto-fill",
+    lookingUp: "Looking up security details…",
+    lookupFilled: "Filled from Yahoo Finance: {name}",
+    lookupFilledNoName: "Filled exchange and asset type from Yahoo Finance.",
+    lookupFailed: "Could not look up this symbol. Enter the exchange and asset type manually.",
+    lookupUnsupported:
+      "This listing is not a supported USD stock or ETF on NASDAQ, NYSE, NYSE Arca, or NYSE American. Enter the profile manually if needed.",
+    lookupUnavailable:
+      "Automatic lookup needs the Yahoo Finance bridge. Enter the exchange and asset type manually.",
   },
   assetType: {
     STOCK: "Stock",
@@ -572,12 +581,16 @@ export const en = {
     invalidTrade: "Please enter a valid date, symbol, quantity, USD price, and fee.",
     tradeExceedsCash: "Trade cost cannot exceed current USD cash.",
     buySaved: "Buy transaction saved locally in this browser.",
+    buySavedWithProfile:
+      "Buy transaction saved locally in this browser. Security profile for {symbol} filled in automatically.",
     sellExceedsPosition: "Sell quantity cannot exceed the current position.",
     saleTooLarge: "Sale amounts are too large. Enter smaller values.",
     saleInvalidOrder: "This sale is not valid in chronological ledger order.",
     sellSaved: "Sell transaction saved locally in this browser.",
     invalidCashback: "Please enter a valid date, symbol, quantity, and USD acquisition price.",
     cashbackSaved: "Cashback shares saved as a non-cash contribution. Cash balances were not changed.",
+    cashbackSavedWithProfile:
+      "Cashback shares saved as a non-cash contribution. Security profile for {symbol} filled in automatically.",
     invalidDividend: "Please enter a valid date, symbol, gross USD amount, and withholding tax.",
     reinvestInvalid: "Reinvestment requires a positive net dividend and USD price.",
     dividendReinvestSaved: "Dividend and reinvestment saved locally in this browser.",
@@ -592,12 +605,16 @@ export const en = {
     profilesInvalidForExport: "Security profiles are invalid. The complete backup was not exported.",
     backupExported: "Portfolio backup exported as a local JSON file.",
     imported: "Imported {events} ledger event(s) and {profiles} security profile(s).",
+    importedWithProfiles:
+      "Imported {events} ledger event(s) and {profiles} security profile(s). {count} additional profile(s) filled in automatically.",
     importFailed: "Could not import this file: {detail}",
     importFailedUnknown: "Could not import this file. Please choose a valid backup.",
     mergeNeedsLedger: "Start a personal ledger before merging transactions.",
     mergePreviewFailed: "Could not preview this import.",
     mergeStale: "The ledger changed after this preview. Select the file again.",
     merged: "Merged {added} event(s); skipped {skipped} matching ID(s).",
+    mergedWithProfiles:
+      "Merged {added} event(s); skipped {skipped} matching ID(s). {count} security profile(s) filled in automatically.",
     editSaved: "Transaction updated and the entire ledger recalculated.",
     editFailed: "Could not save this edit.",
     confirmDelete: "Delete {event} on {date}? Atlas will recalculate the entire remaining ledger.",
