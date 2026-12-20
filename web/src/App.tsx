@@ -15,7 +15,12 @@ import { AutoSplitSettings } from "./components/AutoSplitSettings";
 import { UsdTwrChart } from "./components/UsdTwrChart";
 import { UsdCashHistoryTable } from "./components/UsdCashHistoryTable";
 import { LedgerEventList } from "./components/LedgerEventList";
-import { SecurityLogo } from "./components/SecurityLogo";
+import { HoldingsList } from "./components/HoldingsList";
+import {
+  describeSecurityQuoteStatus,
+  type PositionQuoteState,
+  type PositionQuoteStates,
+} from "./components/holdingQuoteAlert";
 import { loadBenchmarkAdjustedReturns } from "./data/loadBenchmarkAdjustedReturns";
 import { HistoryIssueList } from "./components/HistoryIssueList";
 import {
@@ -30,10 +35,7 @@ import {
   CachedFxRateService,
   type FxRateResolution,
 } from "./data/cachedFxRateService";
-import {
-  CachedSecurityQuoteService,
-  type SecurityQuoteResolution,
-} from "./data/cachedSecurityQuoteService";
+import { CachedSecurityQuoteService } from "./data/cachedSecurityQuoteService";
 import {
   parsePortfolioBackup,
   serializePortfolioBackup,
@@ -52,7 +54,6 @@ import { EastmoneyBenchmarkPriceSource } from "./data/providers/eastmoneyBenchma
 import { YahooFinanceDailyProvider } from "./data/providers/yahooFinanceDailyProvider";
 import { FallbackSecurityQuoteProvider } from "./data/providers/fallbackSecurityQuoteProvider";
 import { FrankfurterFxProvider } from "./data/providers/frankfurterFxProvider";
-import { createTradingViewSymbolUrl } from "./data/tradingViewLink";
 import {
   clearSecurityProfiles,
   loadSecurityProfileRegistry,
@@ -67,7 +68,6 @@ import {
 import { calculateUsdCashHistory } from "./domain/calculateUsdCashHistory";
 import {
   calculateHoldingsValuation,
-  type HoldingsValuationPosition,
   type PositionSecurityMapping,
 } from "./domain/calculateHoldingsValuation";
 import {
@@ -94,8 +94,7 @@ import { LanguageToggle } from "./components/LanguageToggle";
 import { NavLinks } from "./components/navigation";
 import { useActiveSection } from "./components/useActiveSection";
 import { describeEvent } from "./components/describeEvent";
-import { signedClassName, signedMoney, signedRatio } from "./components/signedAmount";
-import type { I18n } from "./i18n/i18nContext";
+import { signedClassName, signedRatio } from "./components/signedAmount";
 import type { MessageKey } from "./i18n/messages";
 import { messageRef, type MessageRef } from "./i18n/translate";
 import { failureRef, providerErrorRef, providerNameRef } from "./i18n/errorMessage";
@@ -272,13 +271,6 @@ const transactionEntryOptions: Array<{
   },
 ];
 
-type PositionQuoteState =
-  | { status: "LOADING" }
-  | { status: "RESOLVED"; resolution: SecurityQuoteResolution }
-  | { status: "ERROR"; error: MessageRef };
-
-type PositionQuoteStates = Record<string, PositionQuoteState>;
-
 type InKindContributionValueState =
   | { status: "LOADING"; inputKey: string }
   | { status: "RESOLVED"; inputKey: string; valueCny: number }
@@ -309,47 +301,6 @@ function describeFxStatus(resolution: FxRateResolution): MessageRef {
   return resolution.refreshError
     ? messageRef("dataStatus.refreshFailed", { status })
     : status;
-}
-
-function describeSecurityQuoteStatus(
-  resolution: SecurityQuoteResolution,
-): MessageRef {
-  const status = messageRef(
-    resolution.status === "PROVIDER_FRESH"
-      ? "dataStatus.providerFresh"
-      : resolution.status === "CACHE_FRESH"
-        ? "dataStatus.cacheFresh"
-        : "dataStatus.staleCache",
-  );
-
-  return resolution.refreshError
-    ? messageRef("dataStatus.refreshUnavailable", { status })
-    : status;
-}
-
-/** A row chip only when the quote is stale or missing. Fresh quotes stay quiet. */
-function holdingQuoteAlert(
-  position: HoldingsValuationPosition,
-  quoteState: PositionQuoteState | undefined,
-  t: I18n["t"],
-  tRef: I18n["tRef"],
-): { status: "stale" | "missing"; label: string } | null {
-  if (position.status === "VALUED") {
-    if (quoteState?.status === "RESOLVED" && quoteState.resolution.status === "CACHE_STALE") {
-      return { status: "stale", label: tRef(describeSecurityQuoteStatus(quoteState.resolution)) };
-    }
-    return null;
-  }
-  if (position.status === "MISSING_SECURITY_IDENTIFIER") {
-    return { status: "missing", label: t("positions.profileRequired") };
-  }
-  if (quoteState?.status === "LOADING") {
-    return { status: "missing", label: t("positions.loadingQuote") };
-  }
-  if (quoteState?.status === "ERROR") {
-    return { status: "missing", label: tRef(quoteState.error) };
-  }
-  return { status: "missing", label: t("positions.quoteUnavailable") };
 }
 
 function createLedgerEventId(prefix: string): string {
@@ -2220,83 +2171,12 @@ export default function App() {
           <p>{t("positions.none")}</p>
         ) : (
           <>
-            <ul className="holdings-list">
-                  {holdingsValuation.positions.map((position) => {
-                    const quoteState = positionQuoteStates[position.symbol];
-                    const tradingViewUrl = position.security
-                      ? createTradingViewSymbolUrl(position.security)
-                      : undefined;
-                    const alert = holdingQuoteAlert(position, quoteState, t, tRef);
-                    const pnl = position.status === "VALUED"
-                      ? signedMoney((value) => usd.format(value), position.unrealizedPnlUsd)
-                      : null;
-                    const pnlPercent = position.status === "VALUED" && position.costUsd > 0
-                      ? signedPercent(position.unrealizedPnlUsd / position.costUsd)
-                      : null;
-                    const pnlText = pnl ? (pnlPercent ? `${pnl.text} · ${pnlPercent.text}` : pnl.text) : "—";
-                    const ticker = tradingViewUrl ? (
-                      <a
-                        className="holding-ticker"
-                        href={tradingViewUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={t("positions.viewSymbolOnTradingView", { symbol: position.symbol })}
-                      >
-                        {position.symbol}
-                      </a>
-                    ) : (
-                      <span className="holding-ticker">{position.symbol}</span>
-                    );
-
-                    return (
-                      <li
-                        key={position.symbol}
-                        className="holding-row"
-                        data-testid={`holding-valuation-${position.symbol}`}
-                      >
-                        <SecurityLogo
-                          symbol={position.symbol}
-                          lookupSymbol={position.security?.symbol}
-                        />
-                        <div className="holding-body">
-                          <div className="holding-line">
-                            <span className="holding-identity">
-                              {ticker}
-                              {alert && (
-                                <span className="holding-status-chip">
-                                  <span className="status-dot" data-status={alert.status} aria-hidden="true" />
-                                  {alert.label}
-                                </span>
-                              )}
-                            </span>
-                            <span className="holding-market">
-                              {position.status === "VALUED" ? usd.format(position.marketValueUsd) : "—"}
-                            </span>
-                          </div>
-                          <div className="holding-line">
-                            <span className="holding-sub">
-                              {t("positions.rowDetail", {
-                                quantity: position.quantity,
-                                cost: usd.format(position.averageCostUsd),
-                              })}
-                            </span>
-                            <span
-                              className={pnl ? `holding-pnl ${signedClassName(pnl.tone)}` : "holding-pnl signed-flat"}
-                              aria-label={pnl
-                                ? t(pnlPercent ? "positions.pnlLabelPercent" : "positions.pnlLabel", {
-                                    amount: pnl.text,
-                                    percent: pnlPercent?.text ?? "",
-                                  })
-                                : undefined}
-                            >
-                              {pnlText}
-                            </span>
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
-            </ul>
+            <HoldingsList
+              positions={holdingsValuation.positions}
+              ledger={ledger}
+              quoteStates={positionQuoteStates}
+              formatUsd={(value) => usd.format(value)}
+            />
             {holdingsQuoteFooter && <p className="holdings-quote-footer">{holdingsQuoteFooter}</p>}
             <p className="holdings-logo-credit">
               <a href="https://elbstream.com" target="_blank" rel="noopener noreferrer">
@@ -2599,8 +2479,8 @@ export default function App() {
                           <dt>{t("form.position")}</dt>
                           <dd>
                             {t("form.resulting", {
-                              change: `+${previewBuyQuantity} ${previewBuySymbol}`,
-                              result: previewBuyResultingQuantity,
+                              change: `+${fmt.shares(previewBuyQuantity)} ${previewBuySymbol}`,
+                              result: fmt.shares(previewBuyResultingQuantity),
                             })}
                           </dd>
                         </div>
@@ -2786,8 +2666,8 @@ export default function App() {
                         <div>
                           <dt>{t("form.position")}</dt>
                           <dd>
-                            {previewSellPosition?.quantity ?? 0} →{" "}
-                            {projectedSellPosition?.quantity ?? 0}{" "}
+                            {fmt.shares(previewSellPosition?.quantity ?? 0)} →{" "}
+                            {fmt.shares(projectedSellPosition?.quantity ?? 0)}{" "}
                             {previewSellSymbol}
                           </dd>
                         </div>
@@ -3349,15 +3229,15 @@ export default function App() {
                             <div>
                               <dt>{t("dividend.reinvestedShares")}</dt>
                               <dd>
-                                +{previewDividendReinvestmentShares.toFixed(6)}{" "}
+                                +{fmt.shares(previewDividendReinvestmentShares)}{" "}
                                 {previewDividendSymbol}
                               </dd>
                             </div>
                             <div>
                               <dt>{t("form.position")}</dt>
                               <dd>
-                                {previewDividendPosition?.quantity ?? 0} →{" "}
-                                {projectedDividendPosition?.quantity ?? 0}{" "}
+                                {fmt.shares(previewDividendPosition?.quantity ?? 0)} →{" "}
+                                {fmt.shares(projectedDividendPosition?.quantity ?? 0)}{" "}
                                 {previewDividendSymbol}
                               </dd>
                             </div>
@@ -3801,8 +3681,8 @@ export default function App() {
                         <div>
                           <dt>{t("form.position")}</dt>
                           <dd>
-                            {previewCashbackPosition?.quantity ?? 0} →{" "}
-                            {projectedCashbackPosition.quantity}{" "}
+                            {fmt.shares(previewCashbackPosition?.quantity ?? 0)} →{" "}
+                            {fmt.shares(projectedCashbackPosition.quantity)}{" "}
                             {previewCashbackSymbol}
                           </dd>
                         </div>

@@ -1,4 +1,5 @@
 import { AppError } from "./appError";
+import { formatShareQuantity } from "../i18n/format";
 import { messageRef } from "../i18n/translate";
 
 import type { LedgerEvent } from "./ledger";
@@ -80,8 +81,8 @@ export function calculateBalances(
             throw new OptionLedgerError("options.errors.insufficientShares", {
               symbol: leg.symbol,
               date: event.occurredAt,
-              shares: leg.shares,
-              held: position.quantity,
+              shares: formatShareQuantity(leg.shares),
+              held: formatShareQuantity(position.quantity),
             });
           }
           const soldCostUsd = reducePosition(positions, position, leg.shares);
@@ -170,7 +171,7 @@ export function calculateBalances(
         const position = positions.get(event.symbol);
 
         if (!position || position.quantity < event.quantity) {
-          throw new AppError("errors.ledger.insufficientPosition", { quantity: event.quantity, symbol: event.symbol });
+          throw new AppError("errors.ledger.insufficientPosition", { quantity: formatShareQuantity(event.quantity), symbol: event.symbol });
         }
 
         const soldCostUsd = reducePosition(positions, position, event.quantity);

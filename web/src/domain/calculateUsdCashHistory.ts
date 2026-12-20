@@ -1,3 +1,4 @@
+import { formatShareQuantity } from "../i18n/format";
 import { messageRef, type MessageRef } from "../i18n/translate";
 import type { LedgerEvent } from "./ledger";
 import { sortLedgerEventsChronologically } from "./sortLedgerEvents";
@@ -41,13 +42,13 @@ function getUsdCashMovement(
     case "BUY":
       return {
         amountUsd: -(event.quantity * event.priceUsd + event.feeUsd),
-        description: messageRef("cashHistory.buy", { quantity: event.quantity, symbol: event.symbol }),
+        description: messageRef("cashHistory.buy", { quantity: formatShareQuantity(event.quantity), symbol: event.symbol }),
       };
 
     case "SELL":
       return {
         amountUsd: event.quantity * event.priceUsd - event.feeUsd,
-        description: messageRef("cashHistory.sell", { quantity: event.quantity, symbol: event.symbol }),
+        description: messageRef("cashHistory.sell", { quantity: formatShareQuantity(event.quantity), symbol: event.symbol }),
       };
 
     case "DIVIDEND":

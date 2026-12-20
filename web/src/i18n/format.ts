@@ -28,8 +28,28 @@ export interface Formatters {
   percent(ratio: number): string;
   /** 4–6 fraction digits, e.g. `7.2345`. */
   fxRate(rate: number): string;
+  /** Share counts for lists and previews: `0.0061`, `2`, `0.065952`. */
+  shares(value: number): string;
   /** Timestamp in the UI language (list dates stay ISO `YYYY-MM-DD` and do not use this). */
   dateTime(isoTimestamp: string): string;
+}
+
+/**
+ * Display-only share quantity. Ledger math keeps the raw IEEE-754 value.
+ * Six fraction digits matches dividend-reinvestment previews and is enough
+ * for cashback / split fractions, while dropping binary noise such as
+ * `0.006100000000000001` and trailing zeros.
+ */
+const SHARE_QUANTITY_FORMAT = new Intl.NumberFormat("en-US", {
+  useGrouping: false,
+  maximumFractionDigits: 6,
+});
+
+export function formatShareQuantity(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  // Snap away binary dust (for example 0.1 + 0.2) before the display round.
+  const cleaned = Math.round(value * 1e8) / 1e8;
+  return SHARE_QUANTITY_FORMAT.format(cleaned);
 }
 
 const cache = new Map<Locale, Formatters>();
@@ -78,6 +98,7 @@ export function createFormatters(locale: Locale): Formatters {
     number: (value, options) => new Intl.NumberFormat(intlLocale, options).format(value),
     percent: (ratio) => percent.format(ratio),
     fxRate: (rate) => fxRate.format(rate),
+    shares: formatShareQuantity,
     dateTime: (isoTimestamp) => {
       const date = new Date(isoTimestamp);
       return Number.isFinite(date.getTime()) ? dateTime.format(date) : isoTimestamp;
