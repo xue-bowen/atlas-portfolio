@@ -38,6 +38,19 @@ describe("forms in Chinese", () => {
     expect(markup).toContain("保存更改");
   });
 
+  it("shows cleaned fractional share counts in the transaction editor preview", () => {
+    const fractional: LedgerEvent[] = [
+      ...ledger,
+      { id: "fx2", accountId: "anonymous", occurredAt: "2026-01-03", type: "FX_TO_USD", amountCny: 700, amountUsd: 100 },
+      { id: "buy", accountId: "anonymous", occurredAt: "2026-01-04", type: "BUY", symbol: "ABNB", quantity: 0.006100000000000001, priceUsd: 173.23, feeUsd: 0 },
+    ];
+    const markup = renderIn("zh-Hans", (
+      <TransactionEditor event={fractional[4]} ledger={fractional} onSave={noop} onCancel={() => undefined} />
+    ));
+    expect(markup).toContain("0.0061 → 0.0061");
+    expect(markup).toContain('value="0.006100000000000001"');
+  });
+
   it("keeps the English editor wording", () => {
     const markup = renderIn("en", (
       <TransactionEditor event={ledger[2]} ledger={ledger} onSave={noop} onCancel={() => undefined} />

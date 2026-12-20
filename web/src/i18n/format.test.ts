@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFormatters } from "./format";
+import { createFormatters, formatShareQuantity } from "./format";
 
 const en = createFormatters("en");
 const zh = createFormatters("zh-Hans");
@@ -42,5 +42,21 @@ describe("formatters", () => {
   it("formats plain numbers with the UI-language digits grouping", () => {
     expect(en.number(1234.5)).toBe("1,234.5");
     expect(zh.number(1234.5)).toBe("1,234.5");
+  });
+
+  it("formats share quantities without IEEE-754 noise or trailing zeros", () => {
+    for (const fmt of [en, zh]) {
+      expect(fmt.shares(2)).toBe("2");
+      expect(fmt.shares(1.5)).toBe("1.5");
+      expect(fmt.shares(0.0061)).toBe("0.0061");
+      expect(fmt.shares(0.006100000000000001)).toBe("0.0061");
+      expect(fmt.shares(0.059699999999999996)).toBe("0.0597");
+      expect(fmt.shares(0.009600000000000001)).toBe("0.0096");
+      expect(fmt.shares(0.1 + 0.2)).toBe("0.3");
+      expect(fmt.shares(0.06595181818181818)).toBe("0.065952");
+      expect(fmt.shares(Number.NaN)).toBe("0");
+    }
+    expect(formatShareQuantity(0.006100000000000001)).toBe("0.0061");
+    expect(formatShareQuantity(0.059699999999999996)).toBe("0.0597");
   });
 });

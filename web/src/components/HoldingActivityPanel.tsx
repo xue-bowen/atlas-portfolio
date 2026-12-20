@@ -32,6 +32,7 @@ interface HoldingActivityPanelProps {
 function activityDetail(
   event: ShareChangingEvent,
   formatUsd: (value: number) => string,
+  formatShares: (value: number) => string,
   splitLabel: (newShares: number, oldShares: number) => string,
 ): string {
   if (event.type === "STOCK_SPLIT") {
@@ -40,7 +41,7 @@ function activityDetail(
   const shares = holdingActivityShares(event);
   const price = holdingActivityPriceUsd(event);
   if (shares === null || price === null) return "";
-  return `${shares} @ ${formatUsd(price)}`;
+  return `${formatShares(shares)} @ ${formatUsd(price)}`;
 }
 
 export function HoldingActivityPanel({
@@ -52,7 +53,7 @@ export function HoldingActivityPanel({
   tradingViewUrl,
   formatUsd,
 }: HoldingActivityPanelProps) {
-  const { t } = useI18n();
+  const { t, fmt } = useI18n();
   const [filter, setFilter] = useState<HoldingActivityFilter>("ALL");
   const [requested, setRequested] = useState(DEFAULT_PAGE_SIZE);
   const filtered = newestFirst(holdingActivityEvents(events, symbol, filter));
@@ -66,7 +67,7 @@ export function HoldingActivityPanel({
           <p className="holding-activity-heading">{t("positions.activityHeading")}</p>
           <p className="holding-activity-summary">
             {t("positions.activitySummary", {
-              quantity,
+              quantity: fmt.shares(quantity),
               cost: formatUsd(averageCostUsd),
               basis: formatUsd(costUsd),
             })}
@@ -124,7 +125,7 @@ export function HoldingActivityPanel({
                   </span>
                   <span className="holding-activity-sub">
                     <span className="ledger-row-date">{event.occurredAt}</span>
-                    {activityDetail(event, formatUsd, (newShares, oldShares) =>
+                    {activityDetail(event, formatUsd, fmt.shares, (newShares, oldShares) =>
                       t("positions.activitySplitRatio", { newShares, oldShares }),
                     )}
                   </span>

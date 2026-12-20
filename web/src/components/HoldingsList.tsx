@@ -102,7 +102,7 @@ export function HoldingsList({
                 <span className="holding-line">
                   <span className="holding-sub">
                     {t("positions.rowDetail", {
-                      quantity: position.quantity,
+                      quantity: fmt.shares(position.quantity),
                       cost: formatUsd(position.averageCostUsd),
                     })}
                   </span>

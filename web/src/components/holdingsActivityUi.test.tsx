@@ -81,6 +81,19 @@ describe("HoldingsList", () => {
     expect(markup).toContain("显示 VOO 的交易记录");
     expect(markup).not.toContain("Show activity");
   });
+
+  it("formats noisy share quantities in the holding row detail", () => {
+    const noisy: HoldingsValuationPosition = {
+      ...voo,
+      quantity: 0.06595181818181818,
+      averageCostUsd: 285.83,
+    };
+    const markup = renderIn("en", (
+      <HoldingsList positions={[noisy]} ledger={ledger} quoteStates={{}} formatUsd={usd} />
+    ));
+    expect(markup).toContain("0.065952 · avg $285.83");
+    expect(markup).not.toContain("0.06595181818181818");
+  });
 });
 
 describe("HoldingActivityPanel", () => {
@@ -159,5 +172,33 @@ describe("HoldingActivityPanel", () => {
     expect(chinese).toContain("手续费 $1.00");
     expect(chinese).not.toContain("Activity");
     expect(chinese).not.toContain("Purchases");
+  });
+
+  it("formats noisy share quantities in the activity summary and trade rows", () => {
+    const noisyLedger: LedgerEvent[] = [
+      {
+        id: "buy-aapl",
+        occurredAt: "2026-01-02",
+        accountId,
+        type: "BUY",
+        symbol: "AAPL",
+        quantity: 0.06595181818181818,
+        priceUsd: 285.83,
+        feeUsd: 0,
+      },
+    ];
+    const markup = renderIn("en", (
+      <HoldingActivityPanel
+        symbol="AAPL"
+        events={noisyLedger}
+        quantity={0.06595181818181818}
+        averageCostUsd={285.83}
+        costUsd={18.85}
+        formatUsd={usd}
+      />
+    ));
+    expect(markup).toContain("0.065952 shares · avg $285.83 · cost $18.85");
+    expect(markup).toContain("0.065952 @ $285.83");
+    expect(markup).not.toContain("0.06595181818181818");
   });
 });
