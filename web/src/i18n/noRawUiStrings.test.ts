@@ -25,6 +25,7 @@ const ALLOWED: Record<string, string> = {
   "NYSE ARCA": "exchange name, a proper noun",
   "Automatic dividend reinvestment": "DRIP note stored in the ledger; stored data stays English (docs/I18N.md)",
   "HistoryIssueList.tsx:group.message": "English issue text kept for history results saved before i18n",
+  Escape: "DOM keyboard event key name, not user-visible copy",
 };
 
 const NON_VISIBLE_ATTRIBUTES = new Set([
