@@ -2149,9 +2149,89 @@ input.auto-split-switch[type="checkbox"]:checked {
 }
 
 .holding-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.holding-body {
   display: grid;
+  flex: 1 1 auto;
   gap: 2px;
-  align-items: stretch;
+  min-width: 0;
+}
+
+.security-logo {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #f4f5f7;
+}
+
+.security-logo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  pointer-events: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  .security-logo {
+    background: #f4f5f7;
+  }
+
+  .security-logo::after {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.34);
+  }
+}
+
+.security-logo-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.security-logo-monogram.is-compact {
+  font-size: 9px;
+}
+
+.security-logo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #fff;
+  opacity: 0;
+}
+
+.security-logo img.is-loaded {
+  opacity: 1;
+}
+
+.holdings-logo-credit {
+  margin: 10px 0 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.holdings-logo-credit a {
+  color: inherit;
 }
 
 .holding-line {

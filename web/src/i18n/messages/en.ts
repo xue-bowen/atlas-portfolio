@@ -537,6 +537,7 @@ export const en = {
     pnlLabel: "Unrealized P&L {amount}",
     pnlLabelPercent: "Unrealized P&L {amount} · {percent}",
     quoteSources: "Closing prices · {providers}",
+    logoAttribution: "Logos provided by Elbstream",
   },
   status: {
     profileIncomplete: "Choose a historical position and enter its market-data symbol and exchange.",

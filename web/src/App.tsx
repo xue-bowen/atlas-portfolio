@@ -15,6 +15,7 @@ import { AutoSplitSettings } from "./components/AutoSplitSettings";
 import { UsdTwrChart } from "./components/UsdTwrChart";
 import { UsdCashHistoryTable } from "./components/UsdCashHistoryTable";
 import { LedgerEventList } from "./components/LedgerEventList";
+import { SecurityLogo } from "./components/SecurityLogo";
 import { loadBenchmarkAdjustedReturns } from "./data/loadBenchmarkAdjustedReturns";
 import { HistoryIssueList } from "./components/HistoryIssueList";
 import {
@@ -2253,44 +2254,55 @@ export default function App() {
                         className="holding-row"
                         data-testid={`holding-valuation-${position.symbol}`}
                       >
-                        <div className="holding-line">
-                          <span className="holding-identity">
-                            {ticker}
-                            {alert && (
-                              <span className="holding-status-chip">
-                                <span className="status-dot" data-status={alert.status} aria-hidden="true" />
-                                {alert.label}
-                              </span>
-                            )}
-                          </span>
-                          <span className="holding-market">
-                            {position.status === "VALUED" ? usd.format(position.marketValueUsd) : "—"}
-                          </span>
-                        </div>
-                        <div className="holding-line">
-                          <span className="holding-sub">
-                            {t("positions.rowDetail", {
-                              quantity: position.quantity,
-                              cost: usd.format(position.averageCostUsd),
-                            })}
-                          </span>
-                          <span
-                            className={pnl ? `holding-pnl ${signedClassName(pnl.tone)}` : "holding-pnl signed-flat"}
-                            aria-label={pnl
-                              ? t(pnlPercent ? "positions.pnlLabelPercent" : "positions.pnlLabel", {
-                                  amount: pnl.text,
-                                  percent: pnlPercent?.text ?? "",
-                                })
-                              : undefined}
-                          >
-                            {pnlText}
-                          </span>
+                        <SecurityLogo
+                          symbol={position.symbol}
+                          lookupSymbol={position.security?.symbol}
+                        />
+                        <div className="holding-body">
+                          <div className="holding-line">
+                            <span className="holding-identity">
+                              {ticker}
+                              {alert && (
+                                <span className="holding-status-chip">
+                                  <span className="status-dot" data-status={alert.status} aria-hidden="true" />
+                                  {alert.label}
+                                </span>
+                              )}
+                            </span>
+                            <span className="holding-market">
+                              {position.status === "VALUED" ? usd.format(position.marketValueUsd) : "—"}
+                            </span>
+                          </div>
+                          <div className="holding-line">
+                            <span className="holding-sub">
+                              {t("positions.rowDetail", {
+                                quantity: position.quantity,
+                                cost: usd.format(position.averageCostUsd),
+                              })}
+                            </span>
+                            <span
+                              className={pnl ? `holding-pnl ${signedClassName(pnl.tone)}` : "holding-pnl signed-flat"}
+                              aria-label={pnl
+                                ? t(pnlPercent ? "positions.pnlLabelPercent" : "positions.pnlLabel", {
+                                    amount: pnl.text,
+                                    percent: pnlPercent?.text ?? "",
+                                  })
+                                : undefined}
+                            >
+                              {pnlText}
+                            </span>
+                          </div>
                         </div>
                       </li>
                     );
                   })}
             </ul>
             {holdingsQuoteFooter && <p className="holdings-quote-footer">{holdingsQuoteFooter}</p>}
+            <p className="holdings-logo-credit">
+              <a href="https://elbstream.com" target="_blank" rel="noopener noreferrer">
+                {t("positions.logoAttribution")}
+              </a>
+            </p>
           </>
         )}
         </div>

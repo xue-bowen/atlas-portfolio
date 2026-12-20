@@ -506,6 +506,7 @@ export const zhHans: Messages = {
     pnlLabel: "未实现损益 {amount}",
     pnlLabelPercent: "未实现损益 {amount} · {percent}",
     quoteSources: "收盘价 · {providers}",
+    logoAttribution: "标志由 Elbstream 提供",
   },
   status: {
     profileIncomplete: "请选择一个历史持仓，并填写行情代码和交易所。",
