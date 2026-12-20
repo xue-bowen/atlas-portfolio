@@ -1,6 +1,6 @@
 import type { LedgerEvent } from "../domain/ledger";
 import { describeOptionEventRef } from "../domain/options/describeOptionEvent";
-import { formattersFor } from "../i18n/format";
+import { formatShareQuantity, formattersFor } from "../i18n/format";
 import { messageRef, type MessageRef } from "../i18n/translate";
 
 /** Decorative row icon. The visible label still comes from the dictionary. */
@@ -44,7 +44,7 @@ export function describeEvent(event: LedgerEvent): MessageRef {
     case "BUY":
     case "SELL":
       return messageRef(event.type === "BUY" ? "event.buy" : "event.sell", {
-        quantity: event.quantity,
+        quantity: formatShareQuantity(event.quantity),
         symbol: event.symbol,
         price: usd(event.priceUsd),
       });
@@ -56,7 +56,7 @@ export function describeEvent(event: LedgerEvent): MessageRef {
       });
     case "IN_KIND_CONTRIBUTION":
       return messageRef("event.cashback", {
-        quantity: event.quantity,
+        quantity: formatShareQuantity(event.quantity),
         symbol: event.symbol,
         price: usd(event.priceUsd),
       });
