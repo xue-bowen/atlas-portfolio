@@ -1,13 +1,8 @@
 import type { AutoSplitCandidate, SplitConfirmation, SplitNotice } from "../domain/splitCandidates";
 import { AutoSplitSettings } from "./AutoSplitSettings";
+import { formatShareQuantity } from "../i18n/format";
 import type { MessageKey } from "../i18n/messages";
 import { useI18n } from "../i18n/useI18n";
-
-function formatShareQuantity(value: number): string {
-  if (!Number.isFinite(value)) return "0";
-  const rounded = Math.round(value * 1e4) / 1e4;
-  return rounded.toLocaleString("en-US", { useGrouping: false, maximumFractionDigits: 4 });
-}
 
 interface Props {
   applied: readonly AutoSplitCandidate[];

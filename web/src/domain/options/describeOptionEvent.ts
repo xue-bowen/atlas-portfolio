@@ -1,4 +1,4 @@
-import { formattersFor } from "../../i18n/format";
+import { formatShareQuantity, formattersFor } from "../../i18n/format";
 import { messageRef, type MessageRef } from "../../i18n/translate";
 import type { OptionLedgerEvent } from "../ledger";
 import type { OptionContract } from "./optionContract";
@@ -47,7 +47,7 @@ export function describeOptionEventRef(event: OptionLedgerEvent): MessageRef {
           contracts: event.contracts,
           contract,
           shareMove: messageRef(buys ? "options.describe.sharesBought" : "options.describe.sharesSold", {
-            shares,
+            shares: formatShareQuantity(shares),
             symbol: event.underlying,
             strike: money(event.strike),
           }),

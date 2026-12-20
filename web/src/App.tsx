@@ -2270,7 +2270,7 @@ export default function App() {
                         <div className="holding-line">
                           <span className="holding-sub">
                             {t("positions.rowDetail", {
-                              quantity: position.quantity,
+                              quantity: fmt.shares(position.quantity),
                               cost: usd.format(position.averageCostUsd),
                             })}
                           </span>
@@ -2587,8 +2587,8 @@ export default function App() {
                           <dt>{t("form.position")}</dt>
                           <dd>
                             {t("form.resulting", {
-                              change: `+${previewBuyQuantity} ${previewBuySymbol}`,
-                              result: previewBuyResultingQuantity,
+                              change: `+${fmt.shares(previewBuyQuantity)} ${previewBuySymbol}`,
+                              result: fmt.shares(previewBuyResultingQuantity),
                             })}
                           </dd>
                         </div>
@@ -2774,8 +2774,8 @@ export default function App() {
                         <div>
                           <dt>{t("form.position")}</dt>
                           <dd>
-                            {previewSellPosition?.quantity ?? 0} →{" "}
-                            {projectedSellPosition?.quantity ?? 0}{" "}
+                            {fmt.shares(previewSellPosition?.quantity ?? 0)} →{" "}
+                            {fmt.shares(projectedSellPosition?.quantity ?? 0)}{" "}
                             {previewSellSymbol}
                           </dd>
                         </div>
@@ -3337,15 +3337,15 @@ export default function App() {
                             <div>
                               <dt>{t("dividend.reinvestedShares")}</dt>
                               <dd>
-                                +{previewDividendReinvestmentShares.toFixed(6)}{" "}
+                                +{fmt.shares(previewDividendReinvestmentShares)}{" "}
                                 {previewDividendSymbol}
                               </dd>
                             </div>
                             <div>
                               <dt>{t("form.position")}</dt>
                               <dd>
-                                {previewDividendPosition?.quantity ?? 0} →{" "}
-                                {projectedDividendPosition?.quantity ?? 0}{" "}
+                                {fmt.shares(previewDividendPosition?.quantity ?? 0)} →{" "}
+                                {fmt.shares(projectedDividendPosition?.quantity ?? 0)}{" "}
                                 {previewDividendSymbol}
                               </dd>
                             </div>
@@ -3789,8 +3789,8 @@ export default function App() {
                         <div>
                           <dt>{t("form.position")}</dt>
                           <dd>
-                            {previewCashbackPosition?.quantity ?? 0} →{" "}
-                            {projectedCashbackPosition.quantity}{" "}
+                            {fmt.shares(previewCashbackPosition?.quantity ?? 0)} →{" "}
+                            {fmt.shares(projectedCashbackPosition.quantity)}{" "}
                             {previewCashbackSymbol}
                           </dd>
                         </div>

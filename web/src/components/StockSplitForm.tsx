@@ -3,6 +3,7 @@ import { calculateBalances } from "../domain/calculateBalances";
 import { addStockSplitEvent } from "../domain/addStockSplitEvent";
 import type { LedgerEvent, StockSplit } from "../domain/ledger";
 import { failureRef } from "../i18n/errorMessage";
+import { formatShareQuantity } from "../i18n/format";
 import { messageRef, type MessageRef } from "../i18n/translate";
 import { useI18n } from "../i18n/useI18n";
 
@@ -98,7 +99,7 @@ export function StockSplitForm({ ledger, initialDate, onSave }: Props) {
           <>
             <p>{t("split.summary", { symbol: event.symbol, newShares: event.newShares, oldShares: event.oldShares })}</p>
             <dl>
-              <div><dt>{t("common.shares")}</dt><dd>{before?.quantity ?? 0} → {after?.quantity ?? 0}</dd></div>
+              <div><dt>{t("common.shares")}</dt><dd>{formatShareQuantity(before?.quantity ?? 0)} → {formatShareQuantity(after?.quantity ?? 0)}</dd></div>
               <div><dt>{t("split.remainingCost")}</dt><dd>{usd(before?.costUsd ?? 0)} → {usd(after?.costUsd ?? 0)}</dd></div>
               <div><dt>{t("common.averageCost")}</dt><dd>{before ? usd(before.costUsd / before.quantity) : "—"} → {after ? usd(after.costUsd / after.quantity) : "—"}</dd></div>
               <div><dt>{t("common.usdCash")}</dt><dd>{usd(current.usdCash)} → {usd(projected.usdCash)}</dd></div>

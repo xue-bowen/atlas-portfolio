@@ -8,6 +8,7 @@ import {
 } from "../domain/editLedgerEvent";
 import { isOptionEvent, type Fee, type LedgerEvent } from "../domain/ledger";
 import { failureRef } from "../i18n/errorMessage";
+import { formatShareQuantity } from "../i18n/format";
 import { messageRef, type MessageRef } from "../i18n/translate";
 import { useI18n } from "../i18n/useI18n";
 
@@ -195,7 +196,7 @@ export function TransactionEditor({ event, ledger, onSave, onCancel }: Props) {
                       <div>
                         <dt>{t("common.shares")}</dt>
                         <dd>
-                          {before?.quantity ?? 0} → {after?.quantity ?? 0}
+                          {formatShareQuantity(before?.quantity ?? 0)} → {formatShareQuantity(after?.quantity ?? 0)}
                         </dd>
                       </div>
                       <div>

@@ -218,7 +218,7 @@ export function OptionSettlementForm({ ledger, onSave, initialContractKey = "" }
                   <div>
                     <dt>{t("options.preview.shares", { symbol })}</dt>
                     <dd>
-                      {fmt.number(stockBefore?.quantity ?? 0)} → {fmt.number(stockAfter?.quantity ?? 0)}
+                      {fmt.shares(stockBefore?.quantity ?? 0)} → {fmt.shares(stockAfter?.quantity ?? 0)}
                     </dd>
                   </div>
                   <div>

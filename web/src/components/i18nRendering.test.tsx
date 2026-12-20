@@ -1,11 +1,13 @@
 import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { calculateBalances } from "../domain/calculateBalances";
 import { calculateUsdCashHistory } from "../domain/calculateUsdCashHistory";
 import type { LedgerEvent } from "../domain/ledger";
+import { formatShareQuantity } from "../i18n/format";
 import { createI18n, I18nContext } from "../i18n/i18nContext";
 import type { Locale } from "../i18n/locales";
-import { translateRef } from "../i18n/translate";
+import { translate, translateRef } from "../i18n/translate";
 import { CnyNavChart } from "./CnyNavChart";
 import { describeEvent } from "./describeEvent";
 import { HistoryIssueList } from "./HistoryIssueList";
@@ -52,6 +54,28 @@ describe("describeEvent", () => {
     }
     expect(translateRef("zh-Hans", describeEvent(events[8]))).toBe("ADR 托管费：$0.50");
   });
+
+  it("hides floating-point noise in buy, sell, and cashback share counts", () => {
+    const noisy: LedgerEvent[] = [
+      { ...base, id: "abnb", occurredAt: "2026-01-04", type: "BUY", symbol: "ABNB", quantity: 0.006100000000000001, priceUsd: 173.23, feeUsd: 0 },
+      { ...base, id: "amzn", occurredAt: "2026-01-05", type: "SELL", symbol: "AMZN", quantity: 0.059699999999999996, priceUsd: 265.25, feeUsd: 0 },
+      { ...base, id: "aapl", occurredAt: "2026-01-06", type: "IN_KIND_CONTRIBUTION", symbol: "AAPL", quantity: 0.06595181818181818, priceUsd: 285.83, source: "CASHBACK_REWARD", currency: "USD" },
+    ];
+    expect(noisy.map((event) => translateRef("en", describeEvent(event)))).toEqual([
+      "Buy 0.0061 ABNB @ $173.23",
+      "Sell 0.0597 AMZN @ $265.25",
+      "Payment cashback: 0.065952 AAPL @ $285.83",
+    ]);
+    expect(translateRef("zh-Hans", describeEvent(noisy[0]))).toBe("买入 0.0061 股 ABNB @ $173.23");
+    expect(translate("zh-Hans", "positions.rowDetail", {
+      quantity: formatShareQuantity(0.006100000000000001),
+      cost: "$173.23",
+    })).toBe("0.0061 股 · 均价 $173.23");
+    expect(translate("en", "positions.rowDetail", {
+      quantity: formatShareQuantity(0.06595181818181818),
+      cost: "$285.83",
+    })).toBe("0.065952 · avg $285.83");
+  });
 });
 
 describe("lists in Chinese", () => {
@@ -89,6 +113,21 @@ describe("lists in Chinese", () => {
     expect(markup).toContain("显示 20 / 26 条交易");
     expect(markup).toContain("全部月份");
     expect(markup).toContain("换汇 ¥70.00 → $10.00");
+  });
+
+  it("shows cleaned share counts in the USD cash history", () => {
+    const history = calculateUsdCashHistory([
+      ...events.slice(0, 3),
+      { ...base, id: "brk", occurredAt: "2026-01-04", type: "BUY", symbol: "BRK.B", quantity: 0.009600000000000001, priceUsd: 526.96, feeUsd: 0 },
+    ]);
+    const markup = renderIn("zh-Hans", (
+      <UsdCashHistoryTable transactions={history} formatUsd={(value) => `$${value.toFixed(2)}`} />
+    ));
+    expect(markup).toContain("买入 0.0096 股 BRK.B");
+    expect(markup).not.toContain("0.009600000000000001");
+    expect(calculateBalances([
+      { ...base, id: "brk", occurredAt: "2026-01-04", type: "BUY", symbol: "BRK.B", quantity: 0.009600000000000001, priceUsd: 526.96, feeUsd: 0 },
+    ]).positions[0].quantity).toBe(0.009600000000000001);
   });
 });
 

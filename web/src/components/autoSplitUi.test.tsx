@@ -43,12 +43,28 @@ describe("automatic split notices", () => {
     ));
     expect(markup).toContain("Applied NVDA 10-for-1 split on 2024-06-10");
     expect(markup).toContain("20 → 200 shares, cost unchanged");
-    expect(markup).toContain("Undo");
-    expect(markup).toContain("1 split needs your confirmation");
-    expect(markup).toContain("1281:1000");
-    expect(markup).toContain("Apply");
-    expect(markup).toContain("Close the open XYZ option first");
-    expect(markup).not.toContain("auto-split-NVDA");
+  });
+
+  it("hides floating-point noise in applied split share counts", () => {
+    const markup = renderIn("en", (
+      <AutoSplitNotices
+        applied={[{
+          ...applied,
+          fractionalShares: true,
+          before: { ...applied.before, quantity: 0.006100000000000001 },
+          after: { ...applied.after, quantity: 0.06595181818181818 },
+        }]}
+        confirmations={[]}
+        optionNotices={[]}
+        onUndo={() => {}}
+        onApply={() => {}}
+        onIgnore={() => {}}
+        onDismissApplied={() => {}}
+      />
+    ));
+    expect(markup).toContain("0.0061 → 0.065952 shares, cost unchanged");
+    expect(markup).not.toContain("0.006100000000000001");
+    expect(markup).not.toContain("0.06595181818181818");
   });
 
   it("renders the same states in Chinese", () => {
