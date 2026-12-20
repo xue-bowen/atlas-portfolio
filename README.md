@@ -42,11 +42,11 @@ Atlas has no application sign-in, cloud ledger, or analytics service. Calculatio
 
 Clearing site data, using a private window, changing browsers or devices, or switching origins does not migrate the ledger. Export a JSON backup and import it yourself when you intend to use another origin. On the default `xue-bowen.github.io` host, other Pages projects under the same host share one browser origin and therefore the same storage.
 
-See [Privacy and local data](docs/PRIVACY.md) for storage details and which third-party requests the app makes.
+See [Privacy and local data](docs/PRIVACY.md) for storage details and which third-party requests the app makes, including Elbstream logo images for current holdings.
 
 ## Data sources
 
-Quotes are taken from the local cache first, then Yahoo Finance when a bridge is configured, then Eastmoney as a fallback. FX reference rates come from Frankfurter (`api.frankfurter.dev`).
+Quotes are taken from the local cache first, then Yahoo Finance when a bridge is configured, then Eastmoney as a fallback. FX reference rates come from Frankfurter (`api.frankfurter.dev`). Holdings logos come from Elbstream (`api.elbstream.com`); if a logo is missing, the list shows a ticker monogram instead.
 
 IVV and QQQ comparisons use dividend- and split-adjusted closes. The app prefers a complete local adjusted series, then the configured Yahoo Finance source, then Eastmoney's forward-adjusted daily series. The start and end values of a comparison stay on the same source. If adjusted values are missing, the comparison is shown as unavailable; unadjusted prices are not substituted.
 

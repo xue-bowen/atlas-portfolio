@@ -48,12 +48,17 @@ The browser makes direct HTTPS requests to third-party market-data services:
 | Eastmoney (`push2his.eastmoney.com`) | Mapped security symbols and requested dates/ranges | Ordinary US holdings closes and adjusted IVV/QQQ benchmark history |
 | Yahoo Finance bridge (local `/api/yahoo-chart`, or configured Cloudflare Worker host) | Mapped security symbol | Current/historical US daily closes and adjusted benchmark prices; the bridge contacts `query1.finance.yahoo.com` |
 | TradingView (`tradingview.com`) | A symbol in the opened URL, only after clicking a chart link | External market chart |
+| Elbstream (`api.elbstream.com`) | Holding ticker in the logo image URL | Company and ETF logos on the holdings list |
 
 Those services can see the request and ordinary network metadata such as the
 browser's IP address. A mapped security symbol may reveal an interest in that
 security; the app does not send transaction quantities, account IDs, or a full
-portfolio to these services. Review each service's own privacy terms before
-using its data. Atlas does not control their retention or availability.
+portfolio to these services. Logo requests go to Elbstream with
+`referrerPolicy="no-referrer"` so the image host receives the ticker without
+the Atlas page URL. If a logo is missing or fails to load, the holdings list
+keeps a local ticker monogram and does not retry other logo hosts. Review each
+service's own privacy terms before using its data. Atlas does not control their
+retention or availability.
 
 Local development enables the Yahoo bridge automatically. A production build
 uses it only when `VITE_YAHOO_BRIDGE_URL` is configured. The bridge forwards

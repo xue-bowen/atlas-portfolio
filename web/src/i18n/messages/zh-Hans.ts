@@ -506,6 +506,7 @@ export const zhHans: Messages = {
     pnlLabel: "未实现损益 {amount}",
     pnlLabelPercent: "未实现损益 {amount} · {percent}",
     quoteSources: "收盘价 · {providers}",
+    logoAttribution: "标志由 Elbstream 提供",
     expandActivity: "显示 {symbol} 的交易记录",
     collapseActivity: "收起 {symbol} 的交易记录",
     activityHeading: "交易记录",

@@ -8,6 +8,7 @@ import {
   holdingQuoteAlert,
   type PositionQuoteStates,
 } from "./holdingQuoteAlert";
+import { SecurityLogo } from "./SecurityLogo";
 import { signedClassName, signedMoney, signedRatio } from "./signedAmount";
 
 interface HoldingsListProps {
@@ -84,6 +85,10 @@ export function HoldingsList({
               }}
               onClick={() => setExpandedSymbol(expanded ? null : position.symbol)}
             >
+              <SecurityLogo
+                symbol={position.symbol}
+                lookupSymbol={position.security?.symbol}
+              />
               <span className="holding-row-body">
                 <span className="holding-line">
                   <span className="holding-identity">

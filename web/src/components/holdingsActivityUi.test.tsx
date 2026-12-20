@@ -69,6 +69,9 @@ describe("HoldingsList", () => {
     expect(markup).toContain('aria-controls="holding-activity-VOO"');
     expect(markup).toContain('aria-label="Show activity for VOO"');
     expect(markup).toContain('class="holding-ticker">VOO</span>');
+    expect(markup).toContain('data-testid="security-logo-VOO"');
+    expect(markup).toContain('src="https://api.elbstream.com/logos/symbol/VOO"');
+    expect(markup).toContain("holding-chevron");
     expect(markup).not.toContain("tradingview.com");
     expect(markup).not.toContain("Activity");
     expect(markup.match(/aria-expanded="false"/g)).toHaveLength(2);

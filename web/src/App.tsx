@@ -2178,6 +2178,11 @@ export default function App() {
               formatUsd={(value) => usd.format(value)}
             />
             {holdingsQuoteFooter && <p className="holdings-quote-footer">{holdingsQuoteFooter}</p>}
+            <p className="holdings-logo-credit">
+              <a href="https://elbstream.com" target="_blank" rel="noopener noreferrer">
+                {t("positions.logoAttribution")}
+              </a>
+            </p>
           </>
         )}
         </div>
