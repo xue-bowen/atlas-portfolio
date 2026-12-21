@@ -58,6 +58,7 @@ import {
   historicalPositionSymbolsFromLedger,
   lookupUnmappedSecurityProfiles,
   mergeLookedUpProfiles,
+  unattemptedUnmappedSymbols,
 } from "./data/autoSaveSecurityProfiles";
 import {
   lookupYahooSecurity,
@@ -442,6 +443,11 @@ export default function App() {
   const [profileLookupName, setProfileLookupName] = useState<string>();
   const profileLookupRequestId = useRef(0);
   const securityProfileRegistryRef = useRef(securityProfileRegistry);
+  const attemptedAutoProfileSymbols = useRef(new Set<string>());
+  const autoSaveUnmappedProfilesQueue = useRef(Promise.resolve());
+  const autoSaveUnmappedProfilesRef = useRef<(symbols: readonly string[]) => Promise<number>>(
+    async () => 0,
+  );
   const [positionQuoteStates, setPositionQuoteStates] =
     useState<PositionQuoteStates>({});
   const holdingsQuoteRequestId = useRef(0);
@@ -1278,7 +1284,12 @@ export default function App() {
         // Underlyings of open options give intrinsic values and moneyness.
         ...currentBalances.optionPositions.map((option) => option.contract.underlying),
       ]);
-      const mappedOpenPositions = securityProfileRegistry.profiles.filter(
+      // Read the ref so a refresh click that just saved profiles is not stuck
+      // with the callback's previous render. The state dependency still retriggers
+      // this callback after background backfill.
+      void securityProfileRegistry.profiles;
+      const currentProfiles = securityProfileRegistryRef.current.profiles;
+      const mappedOpenPositions = currentProfiles.filter(
         (profile) => openPositionSymbols.has(profile.positionSymbol),
       );
 
@@ -1325,7 +1336,7 @@ export default function App() {
           const held = new Set(currentBalances.positions.map((position) => position.symbol.toUpperCase()));
           const loadedCharts = new Map<string, { splits: { date: string; numerator: number; denominator: number; rawRatio: string }[]; closes: { date: string; closeUsd: number }[] }>();
           const earlySymbols: string[] = [];
-          for (const profile of securityProfileRegistry.profiles) {
+          for (const profile of currentProfiles) {
             const symbol = profile.positionSymbol.trim().toUpperCase();
             if (!held.has(symbol)) continue;
             const peeked = yahoo.peekLoadedChart(profile.security);
@@ -1338,7 +1349,7 @@ export default function App() {
           }
           const outcome = await checkAutoSplits({
             ledger,
-            profiles: securityProfileRegistry.profiles,
+            profiles: currentProfiles,
             provider: yahoo,
             preferences: preferencesNow,
             now: new Date(),
@@ -1535,7 +1546,14 @@ export default function App() {
     }
   }
 
-  async function autoSaveUnmappedProfiles(symbols: readonly string[]): Promise<number> {
+  function markAutoProfileSymbolsAttempted(symbols: readonly string[]) {
+    for (const symbol of symbols) {
+      const normalized = symbol.trim().toUpperCase();
+      if (normalized) attemptedAutoProfileSymbols.current.add(normalized);
+    }
+  }
+
+  async function saveLookedUpUnmappedProfiles(symbols: readonly string[]): Promise<number> {
     if (!yahooBridgeUrl) return 0;
     const registry = securityProfileRegistryRef.current;
     if (registry.status === "INVALID") return 0;
@@ -1561,6 +1579,43 @@ export default function App() {
       return 0;
     }
   }
+
+  function autoSaveUnmappedProfiles(symbols: readonly string[]): Promise<number> {
+    const run = autoSaveUnmappedProfilesQueue.current.then(
+      () => saveLookedUpUnmappedProfiles(symbols),
+      () => saveLookedUpUnmappedProfiles(symbols),
+    );
+    autoSaveUnmappedProfilesQueue.current = run.then(() => undefined, () => undefined);
+    return run;
+  }
+
+  useEffect(() => {
+    autoSaveUnmappedProfilesRef.current = autoSaveUnmappedProfiles;
+  });
+
+  async function refreshClosingPrices() {
+    try {
+      await autoSaveUnmappedProfiles(historicalPositionSymbolsFromLedger(ledger));
+    } catch {
+      // Lookup and save failures stay silent so quote refresh can continue.
+    }
+    await refreshHoldingsQuotes(true);
+  }
+
+  useEffect(() => {
+    if (!yahooBridgeUrl || ledgerLoadState.status !== "READY") return;
+    if (securityProfileRegistryRef.current.status === "INVALID") return;
+
+    const pending = unattemptedUnmappedSymbols(
+      historicalPositionSymbolsFromLedger(ledger),
+      securityProfileRegistryRef.current.profiles,
+      attemptedAutoProfileSymbols.current,
+    );
+    if (pending.length === 0) return;
+
+    markAutoProfileSymbolsAttempted(pending);
+    void autoSaveUnmappedProfilesRef.current(pending);
+  }, [ledger, ledgerLoadState.status]);
 
   function saveSecurityProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1807,6 +1862,7 @@ export default function App() {
     setBuyFeeUsd("0");
     setBuyNote("");
     setMessage(messageRef("status.buySaved"));
+    markAutoProfileSymbolsAttempted([symbol]);
     void autoSaveUnmappedProfiles([symbol]).then((count) => {
       if (count > 0) {
         setMessage(messageRef("status.buySavedWithProfile", { symbol }));
@@ -1919,6 +1975,7 @@ export default function App() {
     setMessage(
       messageRef("status.cashbackSaved"),
     );
+    markAutoProfileSymbolsAttempted([symbol]);
     void autoSaveUnmappedProfiles([symbol]).then((count) => {
       if (count > 0) {
         setMessage(messageRef("status.cashbackSavedWithProfile", { symbol }));
@@ -2140,9 +2197,9 @@ export default function App() {
           profiles: importedBackup.securityProfiles.length,
         }),
       );
-      void autoSaveUnmappedProfiles(
-        historicalPositionSymbolsFromLedger(importedBackup.ledger),
-      ).then((count) => {
+      const importedSymbols = historicalPositionSymbolsFromLedger(importedBackup.ledger);
+      markAutoProfileSymbolsAttempted(importedSymbols);
+      void autoSaveUnmappedProfiles(importedSymbols).then((count) => {
         if (count > 0) {
           setMessage(messageRef("status.importedWithProfiles", {
             events: importedBackup.ledger.length,
@@ -2202,9 +2259,9 @@ export default function App() {
     setPendingLedgerMerge(null);
     setLedgerMergeError(null);
     setMessage(messageRef("status.merged", { added: merged.added.length, skipped: merged.skippedCount }));
-    void autoSaveUnmappedProfiles(
-      historicalPositionSymbolsFromLedger(merged.added),
-    ).then((count) => {
+    const mergedSymbols = historicalPositionSymbolsFromLedger(merged.added);
+    markAutoProfileSymbolsAttempted(mergedSymbols);
+    void autoSaveUnmappedProfiles(mergedSymbols).then((count) => {
       if (count > 0) {
         setMessage(messageRef("status.mergedWithProfiles", {
           added: merged.added.length,
@@ -2446,7 +2503,7 @@ export default function App() {
           <button
             type="button"
             className="icon-text-button"
-            onClick={() => void refreshHoldingsQuotes(true)}
+            onClick={() => void refreshClosingPrices()}
             disabled={Object.values(positionQuoteStates).some(
               (state) => state.status === "LOADING",
             )}

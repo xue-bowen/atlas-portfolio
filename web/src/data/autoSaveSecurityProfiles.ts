@@ -30,6 +30,15 @@ export function unmappedPositionSymbols(
     .filter((symbol) => !mapped.has(symbol));
 }
 
+/** Unmapped symbols that this session has not already auto-checked. */
+export function unattemptedUnmappedSymbols(
+  symbols: readonly string[],
+  profiles: readonly PositionSecurityMapping[],
+  attempted: ReadonlySet<string>,
+): string[] {
+  return unmappedPositionSymbols(symbols, profiles).filter((symbol) => !attempted.has(symbol));
+}
+
 export function mergeLookedUpProfiles(
   existing: readonly PositionSecurityMapping[],
   additions: readonly PositionSecurityMapping[],

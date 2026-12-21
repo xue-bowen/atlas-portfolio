@@ -3,6 +3,7 @@ import type { PositionSecurityMapping } from "../domain/calculateHoldingsValuati
 import {
   lookupUnmappedSecurityProfiles,
   mergeLookedUpProfiles,
+  unattemptedUnmappedSymbols,
   unmappedPositionSymbols,
 } from "./autoSaveSecurityProfiles";
 import type { YahooSecurityLookupResult } from "./yahooSecurityLookup";
@@ -55,5 +56,13 @@ describe("automatic security-profile lookup", () => {
       security: { symbol: "AAPL", exchange: "NYSE", currency: "USD", assetType: "ETF" },
     };
     expect(mergeLookedUpProfiles([voo, manual], [lookedUp])).toEqual([voo, manual]);
+  });
+
+  it("skips unmapped symbols that this session already auto-checked", () => {
+    expect(unattemptedUnmappedSymbols(
+      ["YUM", "TCEHY", "yum"],
+      [voo],
+      new Set(["TCEHY"]),
+    )).toEqual(["YUM"]);
   });
 });
