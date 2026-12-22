@@ -141,7 +141,7 @@ This does not guarantee Yahoo availability or override its access decisions.
 
 ## Cloudflare Worker controls
 
-- `GET /api/etf-holdings?symbol=VOO` is a separate read-only route on the same Worker. It returns paginated underlying holdings for a US ETF, using Vanguard investor JSON when that fund publishes holdings and SEC N-PORT otherwise. Successful snapshots are cached for 24 hours. The Pages site must keep using the deployed Worker after this route is added.
+- `GET /api/etf-holdings?symbol=VOO` is a separate read-only route on the same Worker. It returns paginated underlying holdings for a US ETF. The Worker tries Vanguard investor JSON first, including bond books when the stock book is empty, then public issuer files from State Street SPDR, Invesco, iShares, and Schwab. StockAnalysis top holdings are used only when those issuer files are unavailable. SEC N-PORT remains a last resort; Cloudflare and other datacenter networks often receive HTTP 403 from `www.sec.gov`, so a miss now returns a clear error instead of the raw ticker-map status. Successful snapshots are cached for 24 hours. The Pages site must keep using the deployed Worker after this route is added.
 - `GET /api/yahoo-chart?symbol=IVV` accepts exactly one validated US symbol.
   Extra parameters, arbitrary URLs, and duplicate symbols are rejected.
   Optional `SYMBOL_ALLOWLIST` restricts the symbols further.

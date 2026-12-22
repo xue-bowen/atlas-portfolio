@@ -52,7 +52,7 @@ IVV and QQQ comparisons use dividend- and split-adjusted closes. The app prefers
 
 Local `npm run dev` enables a Yahoo daily-chart bridge automatically. A static production build uses Yahoo only when `VITE_YAHOO_BRIDGE_URL` is set at build time. The public Pages build is configured with `https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`. If the bridge is unset or Yahoo fails, Eastmoney automatic quotes and benchmarks still work, together with any existing cache.
 
-USD ETF holdings in Portfolio can open an **ETF holdings** tab for the full underlying list, expense ratio, as-of date, and sector or country weights. That tab calls `/api/etf-holdings` on the same local bridge or configured Worker. The Worker must be redeployed before the hosted site can load those holdings.
+USD ETF holdings in Portfolio can open an **ETF holdings** tab for the full underlying list, expense ratio, as-of date, and sector or country weights. That tab calls `/api/etf-holdings` on the same local bridge or configured Worker. The bridge reads Vanguard JSON for Vanguard funds, including bond ETFs, and public issuer holdings files for other major US ETFs. The Worker must be redeployed before the hosted site can load those holdings.
 
 Quotes and FX rates are for reference. When required data is missing, the app shows that a figure cannot be calculated instead of filling in zero. CSV parsing, storage, and historical valuation for market prices are implemented, but the in-browser market-price import control is still deferred. See [market-price CSV](docs/MARKET_PRICE_CSV.md), [performance metrics](docs/PERFORMANCE_METRICS.md), and [Yahoo Finance setup](docs/YAHOO_FINANCE.md).
 

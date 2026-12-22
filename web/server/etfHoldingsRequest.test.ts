@@ -231,6 +231,36 @@ describe("ETF holdings fetch cascade", () => {
     expect(page.holdings).toHaveLength(1);
   });
 
+  it("loads Vanguard bond holdings when the stock book is empty", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/bnd/profile")) {
+        return new Response(JSON.stringify({
+          fundProfile: { ticker: "BND", longName: "Vanguard Total Bond Market ETF", expenseRatio: "0.0300" },
+        }));
+      }
+      if (url.includes("/bnd/portfolio-holding/stock")) {
+        return new Response(JSON.stringify({ size: 0, fund: { entity: [] } }));
+      }
+      if (url.includes("/bnd/portfolio-holding/bond")) {
+        return new Response(JSON.stringify(vanguardHoldings([{
+          ticker: "",
+          longName: "United States Treasury Note",
+          percentWeight: "1.31",
+          sharesHeld: "0",
+          marketValue: 100,
+        }], 1)));
+      }
+      if (url.includes("/bnd/diversification")) {
+        return new Response(JSON.stringify({ sector: {}, country: {} }));
+      }
+      return new Response("unexpected " + url, { status: 500 });
+    });
+    const snapshot = await loadEtfHoldingsSnapshot("BND", fetcher as typeof fetch);
+    expect(snapshot.source).toBe("Vanguard");
+    expect(snapshot.holdings[0]).toMatchObject({ ticker: null, name: "United States Treasury Note", weightPercent: 1.31 });
+  });
+
   it("falls back to SEC N-PORT when Vanguard has a profile but no holdings", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
@@ -296,6 +326,19 @@ describe("ETF holdings fetch cascade", () => {
     await expect(loadEtfHoldingsSnapshot("QQQ", fetcher as typeof fetch)).rejects.toMatchObject({
       status: 502,
       message: "SEC N-PORT filing exceeds the size limit.",
+    });
+  });
+
+  it("returns a clear error when issuer files miss and SEC is blocked", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("investor.vanguard.com")) return new Response("{}", { status: 404 });
+      if (url.includes("company_tickers_mf.json")) return new Response("blocked", { status: 403 });
+      return new Response("missing", { status: 404 });
+    });
+    await expect(loadEtfHoldingsSnapshot("SCHD", fetcher as typeof fetch)).rejects.toMatchObject({
+      status: 502,
+      message: "No public issuer holdings file covered this ETF, and the SEC fallback is blocked from this network (HTTP 403).",
     });
   });
 });
