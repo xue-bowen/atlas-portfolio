@@ -424,6 +424,123 @@ a[href="#settings"] {
   font-size: 0.9rem;
 }
 
+.ledger-toolbar {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 12px;
+}
+
+.ledger-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--fill);
+  border-radius: var(--r-pill);
+}
+
+.ledger-category-pills button {
+  min-height: var(--control-h);
+  padding: 0 12px;
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+}
+
+.ledger-category-pills button[aria-pressed="true"],
+.ledger-currency-pills button[aria-pressed="true"] {
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+}
+
+.ledger-currency-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 3px;
+  background: var(--fill);
+  border-radius: var(--r-pill);
+}
+
+.ledger-currency-pills button {
+  min-height: var(--control-h);
+  padding: 0 12px;
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r-pill);
+  font-size: 13px;
+}
+
+.ledger-search {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ledger-search-label {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.ledger-search-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ledger-search-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.ledger-search-clear,
+.ledger-reset-filters {
+  flex: 0 0 auto;
+  min-height: var(--control-h);
+  padding: 0 12px;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.ledger-toolbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.ledger-toolbar-meta .paged-list-filter {
+  margin: 0;
+}
+
+.ledger-filter-status,
+.ledger-filter-empty {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .ledger-category-pills,
+  .ledger-currency-pills {
+    width: 100%;
+  }
+}
+
 .cash-history-table-wrap table {
   min-width: 760px;
 }

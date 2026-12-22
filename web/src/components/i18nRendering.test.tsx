@@ -136,6 +136,10 @@ describe("lists in Chinese", () => {
     expect(markup).toContain("显示 20 / 26 条交易");
     expect(markup).toContain("全部月份");
     expect(markup).toContain("换汇 ¥70.00 → $10.00");
+    expect(markup).toContain("搜索交易");
+    expect(markup).toContain("股票交易");
+    expect(markup).toContain("期权交易");
+    expect(markup).toContain("外汇交易");
   });
 
   it("shows cleaned share counts in the USD cash history", () => {
