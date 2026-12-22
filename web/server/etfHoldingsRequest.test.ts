@@ -13,6 +13,7 @@ import {
   parseVanguardProfile,
   EtfHoldingsRequestError,
 } from "./etfHoldingsRequest";
+import { rankHoldings } from "./etfHoldingsShared";
 
 const vooProfile = {
   fundProfile: {
@@ -204,6 +205,39 @@ describe("ETF holdings parsers", () => {
       matchedHoldings: 1,
       holdings: [snapshot.holdings[0]],
     });
+  });
+
+  it("sorts holdings by weight and assigns clean 1-based ranks across pages and search", () => {
+    const ranked = rankHoldings([
+      { ticker: "MSFT", name: "Microsoft Corp.", weightPercent: 5.71, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+      { ticker: "AAPL", name: "Apple Inc.", weightPercent: 8.15, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+      { ticker: "AMZN", name: "Amazon.com Inc.", weightPercent: 4.01, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+      { ticker: "NVDA", name: "NVIDIA Corp.", weightPercent: 5.83, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+    ]);
+    expect(ranked.map((row) => [row.rank, row.ticker])).toEqual([
+      [1, "AAPL"], [2, "NVDA"], [3, "MSFT"], [4, "AMZN"],
+    ]);
+    const snapshot = {
+      symbol: "VOO",
+      fundName: "Vanguard S&P 500 ETF",
+      expenseRatioPercent: 0.03,
+      totalHoldings: 4,
+      asOfDate: "2026-11-30",
+      source: "Vanguard" as const,
+      holdings: ranked,
+      sectors: [],
+      countries: [],
+    };
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 1, count: 2, query: null }).holdings.map((row) => row.rank)).toEqual([1, 2]);
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 3, count: 2, query: null }).holdings.map((row) => [row.rank, row.ticker])).toEqual([
+      [3, "MSFT"], [4, "AMZN"],
+    ]);
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 1, count: 20, query: "corp" }).holdings.map((row) => [row.rank, row.ticker])).toEqual([
+      [1, "NVDA"], [2, "MSFT"],
+    ]);
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 2, count: 2, query: "corp" }).holdings.map((row) => [row.rank, row.ticker])).toEqual([
+      [2, "MSFT"],
+    ]);
   });
 });
 

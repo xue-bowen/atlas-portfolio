@@ -582,10 +582,12 @@ export async function loadEtfHoldingsSnapshot(
 
 export function pageEtfHoldings(snapshot: EtfHoldingsSnapshot, query: EtfHoldingsQuery): EtfHoldingsPage {
   const needle = query.query?.toLowerCase() ?? null;
-  const filtered = needle
+  const matched = needle
     ? snapshot.holdings.filter((row) =>
       (row.ticker ?? "").toLowerCase().includes(needle) || row.name.toLowerCase().includes(needle))
     : snapshot.holdings;
+  // Keep the current result list on clean 1-based ranks after weight sorting.
+  const filtered = matched.map((row, index) => ({ ...row, rank: index + 1 }));
   const startIndex = query.start - 1;
   const holdings = filtered.slice(startIndex, startIndex + query.count);
   return {

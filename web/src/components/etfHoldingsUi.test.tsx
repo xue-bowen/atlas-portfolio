@@ -197,16 +197,76 @@ describe("ETF holdings UI", () => {
     await waitFor(() => {
       expect(container.textContent).toContain("More Co");
     });
+    const ranks = [...container.querySelectorAll(".etf-holdings-table tbody tr td:first-child")].map((cell) => cell.textContent);
+    expect(ranks).toEqual([...Array.from({ length: 20 }, (_, index) => String(index + 1)), "21"]);
+  });
+
+  it("ignores a second load-more click while the next page is in flight", async () => {
+    let release: ((value: Response) => void) | undefined;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("start=21")) {
+        return await new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      }
+      return new Response(JSON.stringify(holdingsPage()));
+    });
+    vi.stubGlobal("fetch", fetcher);
+    await render(
+      <HoldingExpandedPanel
+        symbol="VOO"
+        events={ledger}
+        quantity={2}
+        averageCostUsd={100}
+        costUsd={200}
+        formatUsd={usd}
+        showEtfHoldings
+        etfHoldingsEndpoint="/api/etf-holdings"
+      />,
+    );
+    const holdingsTab = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent === "ETF holdings");
+    await act(async () => {
+      holdingsTab?.click();
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain("Showing 20 of 25 holdings");
+    });
+    const loadMore = [...container.querySelectorAll("button")].find((button) =>
+      button.textContent?.includes("Show 5 more"));
+    await act(async () => {
+      loadMore?.click();
+      loadMore?.click();
+    });
+    expect(fetcher.mock.calls.filter((call) => String(call[0]).includes("start=21"))).toHaveLength(1);
+    await act(async () => {
+      release?.(new Response(JSON.stringify(holdingsPage({
+        start: 21,
+        matchedHoldings: 25,
+        holdings: [{
+          rank: 21, ticker: "MORE", name: "More Co", weightPercent: 0.4,
+          sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null,
+        }],
+      }))));
+    });
+    await waitFor(() => {
+      expect(container.textContent).toContain("More Co");
+    });
+    expect(container.textContent?.match(/More Co/g)).toHaveLength(1);
   });
 
   it("filters holdings through the search box", async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes("q=apple")) {
+      if (url.includes("q=corp")) {
         return new Response(JSON.stringify(holdingsPage({
-          query: "apple",
-          matchedHoldings: 1,
-          holdings: [holdingsPage().holdings[0]],
+          query: "corp",
+          matchedHoldings: 2,
+          holdings: [
+            { ...holdingsPage().holdings[1], rank: 1, ticker: "NVDA", name: "NVIDIA Corp." },
+            { ...holdingsPage().holdings[2], rank: 2, ticker: "MSFT", name: "Microsoft Corp." },
+          ],
         })));
       }
       return new Response(JSON.stringify(holdingsPage()));
@@ -235,13 +295,15 @@ describe("ETF holdings UI", () => {
     const search = container.querySelector('input[type="search"]') as HTMLInputElement;
     const setSearch = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     await act(async () => {
-      setSearch?.call(search, "apple");
+      setSearch?.call(search, "corp");
       search.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await waitFor(() => {
-      expect(container.textContent).toContain("Showing 1 of 1 holdings");
+      expect(container.textContent).toContain("Showing 2 of 2 holdings");
     });
-    expect(fetcher.mock.calls.some((call) => String(call[0]).includes("q=apple"))).toBe(true);
+    expect(fetcher.mock.calls.some((call) => String(call[0]).includes("q=corp"))).toBe(true);
+    const ranks = [...container.querySelectorAll(".etf-holdings-table tbody tr td:first-child")].map((cell) => cell.textContent);
+    expect(ranks).toEqual(["1", "2"]);
   });
 
   it("shows a calm error with retry when the bridge fails", async () => {
