@@ -52,6 +52,7 @@ import {
 import { EastmoneyUsEodProvider } from "./data/providers/eastmoneyUsEodProvider";
 import { EastmoneyBenchmarkPriceSource } from "./data/providers/eastmoneyBenchmarkPriceSource";
 import { YahooFinanceDailyProvider } from "./data/providers/yahooFinanceDailyProvider";
+import { etfHoldingsEndpointFromBridge } from "./data/etfHoldings";
 import { FallbackSecurityQuoteProvider } from "./data/providers/fallbackSecurityQuoteProvider";
 import { FrankfurterFxProvider } from "./data/providers/frankfurterFxProvider";
 import {
@@ -188,6 +189,7 @@ const personalLedgerStore = new IndexedDbLedgerStore();
 
 const yahooBridgeUrl = import.meta.env.VITE_YAHOO_BRIDGE_URL?.trim() ||
   (import.meta.env.DEV ? "/api/yahoo-chart" : "");
+const etfHoldingsEndpoint = etfHoldingsEndpointFromBridge(yahooBridgeUrl, import.meta.env.DEV);
 
 function automaticMarketSources() {
   const yahoo = yahooBridgeUrl ? new YahooFinanceDailyProvider(yahooBridgeUrl) : undefined;
@@ -2521,6 +2523,7 @@ export default function App() {
               ledger={ledger}
               quoteStates={positionQuoteStates}
               formatUsd={(value) => usd.format(value)}
+              etfHoldingsEndpoint={etfHoldingsEndpoint}
             />
             {holdingsQuoteFooter && <p className="holdings-quote-footer">{holdingsQuoteFooter}</p>}
             <p className="holdings-logo-credit">
