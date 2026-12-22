@@ -47,6 +47,7 @@ The browser makes direct HTTPS requests to third-party market-data services:
 | Frankfurter (`api.frankfurter.dev`) | Currency pairs and requested dates | Reference FX rates for valuation |
 | Eastmoney (`push2his.eastmoney.com`) | Mapped security symbols and requested dates/ranges | Ordinary US holdings closes and adjusted IVV/QQQ benchmark history |
 | Yahoo Finance bridge (local `/api/yahoo-chart`, or configured Cloudflare Worker host) | Mapped security symbol, or a ticker typed for Buy, in-kind contribution, import, or security-profile Auto-fill | Current/historical US daily closes, adjusted benchmark prices, and security type/exchange lookup; the bridge contacts `query1.finance.yahoo.com` |
+| ETF holdings bridge (local `/api/etf-holdings`, or the same Cloudflare Worker host) | Mapped US ETF ticker, plus optional page and search text, only after opening the ETF holdings tab | Full underlying holdings, expense ratio, and sector or country weights; the bridge contacts Vanguard investor JSON first, then SEC EDGAR N-PORT |
 | TradingView (`tradingview.com`) | A symbol in the opened URL, only after clicking a chart link | External market chart |
 | Elbstream (`api.elbstream.com`) | Holding ticker in the logo image URL | Company and ETF logos on the holdings list |
 

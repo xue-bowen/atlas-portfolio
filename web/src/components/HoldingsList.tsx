@@ -3,7 +3,7 @@ import { createTradingViewSymbolUrl } from "../data/tradingViewLink";
 import type { HoldingsValuationPosition } from "../domain/calculateHoldingsValuation";
 import type { LedgerEvent } from "../domain/ledger";
 import { useI18n } from "../i18n/useI18n";
-import { HoldingActivityPanel } from "./HoldingActivityPanel";
+import { HoldingExpandedPanel } from "./HoldingExpandedPanel";
 import {
   holdingQuoteAlert,
   type PositionQuoteStates,
@@ -16,6 +16,7 @@ interface HoldingsListProps {
   ledger: readonly LedgerEvent[];
   quoteStates: PositionQuoteStates;
   formatUsd: (value: number) => string;
+  etfHoldingsEndpoint?: string;
 }
 
 function panelId(symbol: string): string {
@@ -27,6 +28,7 @@ export function HoldingsList({
   ledger,
   quoteStates,
   formatUsd,
+  etfHoldingsEndpoint = "",
 }: HoldingsListProps) {
   const { t, tRef, fmt } = useI18n();
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
@@ -128,7 +130,7 @@ export function HoldingsList({
             </button>
             {expanded && (
               <div id={activityId}>
-                <HoldingActivityPanel
+                <HoldingExpandedPanel
                   symbol={position.symbol}
                   events={ledger}
                   quantity={position.quantity}
@@ -136,6 +138,10 @@ export function HoldingsList({
                   costUsd={position.costUsd}
                   tradingViewUrl={tradingViewUrl}
                   formatUsd={formatUsd}
+                  showEtfHoldings={
+                    position.security?.assetType === "ETF" && position.security.currency === "USD"
+                  }
+                  etfHoldingsEndpoint={etfHoldingsEndpoint}
                 />
               </div>
             )}

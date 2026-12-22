@@ -52,6 +52,8 @@ IVV 与 QQQ 比较使用**分红及拆股调整后收盘价**，优先使用本�
 
 本地 `npm run dev` 已启用 Yahoo Finance 日线请求桥，失败时回退东方财富和现有缓存。静态站可通过构建变量 `VITE_YAHOO_BRIDGE_URL` 使用已部署的 Cloudflare 中转。公开 Pages 构建已配置为 `https://atlas-yahoo-chart.atlas-portfolio.workers.dev/api/yahoo-chart`。未配置中转或 Yahoo 请求失败时，仍可使用东方财富自动行情与基准，以及已有缓存。
 
+投资组合中的美元 ETF 可打开 **ETF 成分股** 页，查看完整成分、费率、数据日期以及行业或国家/地区权重。该页请求同一本地桥或已配置 Worker 上的 `/api/etf-holdings`。托管站点要加载这些成分股，需要先重新部署 Worker。
+
 行情和汇率仅供参考；缺少所需数据时，应用会显示不可计算，而不是填入零。CSV 解析、存储与历史估值接入已完成，但浏览器行情导入界面仍暂缓。详见[行情 CSV 说明](docs/MARKET_PRICE_CSV.md)、[收益口径](docs/PERFORMANCE_METRICS.md)和[Yahoo 接入说明](docs/YAHOO_FINANCE.md)。
 
 ## 备份与恢复

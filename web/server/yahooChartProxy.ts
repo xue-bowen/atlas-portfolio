@@ -1,4 +1,5 @@
 import type { Connect, Plugin } from "vite";
+import { createEtfHoldingsMiddleware } from "./etfHoldingsProxy.ts";
 import { fetchYahooChartJson, isYahooChartSymbol, YahooChartRequestError } from "./yahooChartRequest.ts";
 
 /** Fixed upstream and query: this endpoint cannot proxy arbitrary URLs. */
@@ -36,7 +37,13 @@ export function createYahooChartMiddleware(fetcher: typeof fetch = fetch): Conne
 export function yahooChartProxy(): Plugin {
   return {
     name: "atlas-yahoo-daily-bridge",
-    configureServer(server) { server.middlewares.use(createYahooChartMiddleware()); },
-    configurePreviewServer(server) { server.middlewares.use(createYahooChartMiddleware()); },
+    configureServer(server) {
+      server.middlewares.use(createYahooChartMiddleware());
+      server.middlewares.use(createEtfHoldingsMiddleware());
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(createYahooChartMiddleware());
+      server.middlewares.use(createEtfHoldingsMiddleware());
+    },
   };
 }
