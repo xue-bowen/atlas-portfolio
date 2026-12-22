@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   fetchEtfHoldingsPage,
   type EtfHoldingsPage,
@@ -33,6 +33,9 @@ export function EtfHoldingsPanel({ symbol, endpoint }: EtfHoldingsPanelProps) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMoreLock = useRef(false);
+  const requestId = useRef(0);
 
   useEffect(() => {
     const handle = window.setTimeout(() => setDebouncedQuery(query.trim()), 200);
@@ -41,6 +44,8 @@ export function EtfHoldingsPanel({ symbol, endpoint }: EtfHoldingsPanelProps) {
 
   useEffect(() => {
     let cancelled = false;
+    requestId.current += 1;
+    loadMoreLock.current = false;
     void fetchEtfHoldingsPage(endpoint, {
       symbol,
       start: 1,
@@ -48,11 +53,13 @@ export function EtfHoldingsPanel({ symbol, endpoint }: EtfHoldingsPanelProps) {
       query: debouncedQuery || undefined,
     }).then((result) => {
       if (cancelled) return;
+      setLoadingMore(false);
       setPage(result);
       setRows(result.holdings);
       setStatus("ready");
     }).catch(() => {
       if (cancelled) return;
+      setLoadingMore(false);
       setPage(null);
       setRows([]);
       setStatus("error");
@@ -64,15 +71,29 @@ export function EtfHoldingsPanel({ symbol, endpoint }: EtfHoldingsPanelProps) {
   }, [debouncedQuery, endpoint, reloadToken, symbol, t]);
 
   async function loadMore() {
-    if (!page) return;
-    const next = await fetchEtfHoldingsPage(endpoint, {
-      symbol,
-      start: rows.length + 1,
-      count: PAGE_SIZE,
-      query: debouncedQuery || undefined,
-    });
-    setPage(next);
-    setRows((current) => [...current, ...next.holdings]);
+    if (!page || loadMoreLock.current) return;
+    loadMoreLock.current = true;
+    setLoadingMore(true);
+    const activeRequest = requestId.current;
+    try {
+      const next = await fetchEtfHoldingsPage(endpoint, {
+        symbol,
+        start: rows.length + 1,
+        count: PAGE_SIZE,
+        query: debouncedQuery || undefined,
+      });
+      if (activeRequest !== requestId.current) return;
+      setPage(next);
+      setRows((current) => {
+        const seen = new Set(current.map((row) => `${row.rank}:${row.ticker ?? ""}:${row.name}`));
+        return [...current, ...next.holdings.filter((row) => !seen.has(`${row.rank}:${row.ticker ?? ""}:${row.name}`))];
+      });
+    } finally {
+      if (activeRequest === requestId.current) {
+        loadMoreLock.current = false;
+        setLoadingMore(false);
+      }
+    }
   }
 
   const sectors = compactSlices(page?.sectors ?? []);
@@ -150,33 +171,35 @@ export function EtfHoldingsPanel({ symbol, endpoint }: EtfHoldingsPanelProps) {
           {rows.length === 0 ? (
             <p className="holding-activity-empty">{t("positions.etfHoldingsEmpty")}</p>
           ) : (
-            <table className="etf-holdings-table">
-              <thead>
-                <tr>
-                  <th scope="col">{t("positions.etfRank")}</th>
-                  <th scope="col">{t("common.symbol")}</th>
-                  <th scope="col">{t("positions.etfName")}</th>
-                  <th scope="col">{t("positions.etfWeight")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={`${row.rank}-${row.ticker ?? row.name}`}>
-                    <td>{row.rank}</td>
-                    <td>{row.ticker ?? "—"}</td>
-                    <td>{row.name}</td>
-                    <td>{formatWeight(row.weightPercent)}</td>
+            <div className="etf-holdings-table-wrap">
+              <table className="etf-holdings-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{t("positions.etfRank")}</th>
+                    <th scope="col">{t("common.symbol")}</th>
+                    <th scope="col">{t("positions.etfName")}</th>
+                    <th scope="col">{t("positions.etfWeight")}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={`${row.rank}-${row.ticker ?? row.name}`}>
+                      <td>{row.rank}</td>
+                      <td>{row.ticker ?? "—"}</td>
+                      <td>{row.name}</td>
+                      <td>{formatWeight(row.weightPercent)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           <div className="paged-list-footer">
             <span aria-live="polite">
               {t("positions.etfShowing", { shown: rows.length, total: page.matchedHoldings })}
             </span>
             {remaining > 0 && (
-              <button type="button" onClick={() => void loadMore()}>
+              <button type="button" disabled={loadingMore} onClick={() => void loadMore()}>
                 {t("paged.showMore", { count: Math.min(PAGE_SIZE, remaining) })}
               </button>
             )}

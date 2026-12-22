@@ -13,6 +13,7 @@ import {
   parseVanguardProfile,
   EtfHoldingsRequestError,
 } from "./etfHoldingsRequest";
+import { rankHoldings } from "./etfHoldingsShared";
 
 const vooProfile = {
   fundProfile: {
@@ -205,6 +206,39 @@ describe("ETF holdings parsers", () => {
       holdings: [snapshot.holdings[0]],
     });
   });
+
+  it("sorts holdings by weight and assigns clean 1-based ranks across pages and search", () => {
+    const ranked = rankHoldings([
+      { ticker: "MSFT", name: "Microsoft Corp.", weightPercent: 5.71, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+      { ticker: "AAPL", name: "Apple Inc.", weightPercent: 8.15, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+      { ticker: "AMZN", name: "Amazon.com Inc.", weightPercent: 4.01, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+      { ticker: "NVDA", name: "NVIDIA Corp.", weightPercent: 5.83, sharesHeld: 1, marketValueUsd: 1, isin: null, cusip: null, country: null },
+    ]);
+    expect(ranked.map((row) => [row.rank, row.ticker])).toEqual([
+      [1, "AAPL"], [2, "NVDA"], [3, "MSFT"], [4, "AMZN"],
+    ]);
+    const snapshot = {
+      symbol: "VOO",
+      fundName: "Vanguard S&P 500 ETF",
+      expenseRatioPercent: 0.03,
+      totalHoldings: 4,
+      asOfDate: "2026-11-30",
+      source: "Vanguard" as const,
+      holdings: ranked,
+      sectors: [],
+      countries: [],
+    };
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 1, count: 2, query: null }).holdings.map((row) => row.rank)).toEqual([1, 2]);
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 3, count: 2, query: null }).holdings.map((row) => [row.rank, row.ticker])).toEqual([
+      [3, "MSFT"], [4, "AMZN"],
+    ]);
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 1, count: 20, query: "corp" }).holdings.map((row) => [row.rank, row.ticker])).toEqual([
+      [1, "NVDA"], [2, "MSFT"],
+    ]);
+    expect(pageEtfHoldings(snapshot, { symbol: "VOO", start: 2, count: 2, query: "corp" }).holdings.map((row) => [row.rank, row.ticker])).toEqual([
+      [2, "MSFT"],
+    ]);
+  });
 });
 
 describe("ETF holdings fetch cascade", () => {
@@ -229,6 +263,36 @@ describe("ETF holdings fetch cascade", () => {
       snapshot,
     )) as { holdings: unknown[] };
     expect(page.holdings).toHaveLength(1);
+  });
+
+  it("loads Vanguard bond holdings when the stock book is empty", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/bnd/profile")) {
+        return new Response(JSON.stringify({
+          fundProfile: { ticker: "BND", longName: "Vanguard Total Bond Market ETF", expenseRatio: "0.0300" },
+        }));
+      }
+      if (url.includes("/bnd/portfolio-holding/stock")) {
+        return new Response(JSON.stringify({ size: 0, fund: { entity: [] } }));
+      }
+      if (url.includes("/bnd/portfolio-holding/bond")) {
+        return new Response(JSON.stringify(vanguardHoldings([{
+          ticker: "",
+          longName: "United States Treasury Note",
+          percentWeight: "1.31",
+          sharesHeld: "0",
+          marketValue: 100,
+        }], 1)));
+      }
+      if (url.includes("/bnd/diversification")) {
+        return new Response(JSON.stringify({ sector: {}, country: {} }));
+      }
+      return new Response("unexpected " + url, { status: 500 });
+    });
+    const snapshot = await loadEtfHoldingsSnapshot("BND", fetcher as typeof fetch);
+    expect(snapshot.source).toBe("Vanguard");
+    expect(snapshot.holdings[0]).toMatchObject({ ticker: null, name: "United States Treasury Note", weightPercent: 1.31 });
   });
 
   it("falls back to SEC N-PORT when Vanguard has a profile but no holdings", async () => {
@@ -296,6 +360,19 @@ describe("ETF holdings fetch cascade", () => {
     await expect(loadEtfHoldingsSnapshot("QQQ", fetcher as typeof fetch)).rejects.toMatchObject({
       status: 502,
       message: "SEC N-PORT filing exceeds the size limit.",
+    });
+  });
+
+  it("returns a clear error when issuer files miss and SEC is blocked", async () => {
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("investor.vanguard.com")) return new Response("{}", { status: 404 });
+      if (url.includes("company_tickers_mf.json")) return new Response("blocked", { status: 403 });
+      return new Response("missing", { status: 404 });
+    });
+    await expect(loadEtfHoldingsSnapshot("SCHD", fetcher as typeof fetch)).rejects.toMatchObject({
+      status: 502,
+      message: "No public issuer holdings file covered this ETF, and the SEC fallback is blocked from this network (HTTP 403).",
     });
   });
 });

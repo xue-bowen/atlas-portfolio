@@ -2605,6 +2605,10 @@ input.auto-split-switch[type="checkbox"]:checked {
   border-radius: var(--r-md);
 }
 
+.etf-holdings-table-wrap {
+  overflow-x: auto;
+}
+
 .etf-holdings-table {
   width: 100%;
   border-collapse: collapse;
@@ -2617,6 +2621,7 @@ input.auto-split-switch[type="checkbox"]:checked {
   text-align: left;
   border-top: 1px solid var(--line);
   font-size: 13px;
+  vertical-align: top;
 }
 
 .etf-holdings-table th {
@@ -2624,9 +2629,43 @@ input.auto-split-switch[type="checkbox"]:checked {
   font-weight: 600;
 }
 
+.etf-holdings-table th:first-child,
+.etf-holdings-table td:first-child {
+  width: 2.75rem;
+  min-width: 2.75rem;
+  padding-right: 10px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.etf-holdings-table th:nth-child(2),
+.etf-holdings-table td:nth-child(2) {
+  white-space: nowrap;
+}
+
+.etf-holdings-table td:nth-child(3) {
+  overflow-wrap: anywhere;
+}
+
 .etf-holdings-table td:last-child,
 .etf-holdings-table th:last-child {
   text-align: right;
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .etf-holdings-table th,
+  .etf-holdings-table td {
+    padding: 8px 4px;
+  }
+
+  .etf-holdings-table th:first-child,
+  .etf-holdings-table td:first-child {
+    width: 2.25rem;
+    min-width: 2.25rem;
+    padding-right: 8px;
+  }
 }
 
 .etf-holdings-error {
